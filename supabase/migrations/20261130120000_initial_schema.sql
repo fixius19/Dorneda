@@ -1,0 +1,41 @@
+begin;
+create table public.seasons (id text primary key, name text not null, starts_on date, ends_on date, check(ends_on >= starts_on));
+create table public.teams (id text primary key, name text not null);
+create table public.competitions (id text primary key, season_id text not null references public.seasons, name text not null, futgal_competition_id text, futgal_group_id text, unique(season_id,futgal_competition_id,futgal_group_id));
+create table public.players (id uuid primary key default gen_random_uuid(), futgal_id text unique, name text not null);
+create table public.squads (season_id text references public.seasons, team_id text references public.teams, player_id uuid references public.players, primary key(season_id,team_id,player_id));
+create table public.matches (id text primary key, competition_id text not null references public.competitions, round_number integer check(round_number > 0), home_team_id text not null references public.teams, away_team_id text not null references public.teams, kickoff timestamptz, home_score integer check(home_score >= 0), away_score integer check(away_score >= 0), official_report_id text unique, status text not null default 'scheduled', check(home_team_id <> away_team_id), check((home_score is null) = (away_score is null)));
+create table public.match_events (id uuid primary key default gen_random_uuid(), match_id text not null references public.matches, player_id uuid references public.players, team_id text references public.teams, event_type text not null, minute integer check(minute >= 0), source_key text not null, unique(match_id,source_key));
+create table public.match_lineups (match_id text references public.matches, player_id uuid references public.players, team_id text not null references public.teams, starter boolean not null default false, minutes integer check(minutes >= 0), primary key(match_id,player_id));
+create table public.standings (competition_id text references public.competitions, team_id text references public.teams, position integer not null check(position > 0), played integer not null check(played >= 0), points integer not null, updated_at timestamptz not null default now(), primary key(competition_id,team_id));
+create table public.profiles (id uuid primary key references auth.users on delete cascade, display_name text);
+create table public.user_roles (user_id uuid primary key references auth.users on delete cascade, role text not null check(role in ('admin','staff','viewer')));
+create table public.player_notes (id uuid primary key default gen_random_uuid(), player_id uuid not null references public.players, note text not null, created_at timestamptz not null default now());
+create table public.player_fees (id uuid primary key default gen_random_uuid(), player_id uuid not null references public.players, season_id text not null references public.seasons, amount numeric(10,2) not null check(amount >= 0), paid_on date, description text);
+create table public.sync_runs (id uuid primary key default gen_random_uuid(), started_at timestamptz not null default now(), finished_at timestamptz, status text not null check(status in ('running','success','failed')), details jsonb not null default '{}'::jsonb);
+create index matches_competition_round_idx on public.matches(competition_id,round_number);
+create index match_events_match_idx on public.match_events(match_id);
+create index squads_player_idx on public.squads(player_id);
+create index notes_player_idx on public.player_notes(player_id);
+create index fees_player_idx on public.player_fees(player_id);
+create function public.is_dorneda_admin() returns boolean language sql stable security definer set search_path = '' as $$ select exists(select 1 from public.user_roles where user_id = auth.uid() and role = 'admin') $$;
+revoke all on function public.is_dorneda_admin() from public;
+grant execute on function public.is_dorneda_admin() to authenticated;
+do $$ declare t text; begin
+foreach t in array array['seasons','teams','competitions','players','squads','matches','match_events','match_lineups','standings','profiles','user_roles','player_notes','player_fees','sync_runs'] loop
+execute format('alter table public.%I enable row level security',t);
+execute format('revoke all on public.%I from anon, authenticated',t);
+execute format('grant select on public.%I to authenticated',t);
+execute format('grant all on public.%I to service_role',t);
+execute format('create policy admin_read on public.%I for select to authenticated using (public.is_dorneda_admin())',t);
+end loop;
+foreach t in array array['seasons','teams','competitions','matches','standings'] loop
+execute format('create policy member_read on public.%I for select to authenticated using (exists(select 1 from public.user_roles where user_id = auth.uid()))',t);
+end loop;
+end $$;
+create policy own_role on public.user_roles for select to authenticated using(user_id=auth.uid());
+create policy own_profile on public.profiles for select to authenticated using(id=auth.uid());
+insert into public.seasons(id,name,starts_on,ends_on) values ('2026-2027','2026/27','2026-07-01','2027-06-30');
+insert into public.teams(id,name) values ('3990553','Xuventude Dorneda');
+insert into public.competitions(id,season_id,name,futgal_competition_id,futgal_group_id) values ('2026-2027-liga','2026-2027','Primera Futgal','26991153','28251751'),('2026-2027-copa1','2026-2027','Copa Federación A Coruña','26991557','26991558');
+commit;
