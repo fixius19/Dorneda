@@ -67,3 +67,5 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: node scripts/import-snapshot.mjs --apply
+
+# Regression test after verified identity correction installation.
