@@ -24,6 +24,7 @@ const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
 
 let sessionCookies = "";
 let firestoreAccessToken = null;
+let firestoreUpdateTime = null;
 
 function base64Url(value) {
   return Buffer.from(value).toString('base64url');
@@ -149,14 +150,15 @@ async function getFirestoreDB() {
           if (res.statusCode >= 200 && res.statusCode < 300) {
             const json = JSON.parse(data);
             if (json.fields && json.fields.db) {
+              if (!json.updateTime) throw new Error('Firestore no devolvió updateTime');
+              firestoreUpdateTime = json.updateTime;
               const dbObj = convertFirestoreValue(json.fields.db);
               resolve(dbObj);
             } else {
               resolve(null);
             }
           } else {
-            console.warn(`Firestore GET returned status ${res.statusCode}: ${data}`);
-            resolve(null);
+            reject(new Error(`Firestore GET failed (${res.statusCode})`));
           }
         } catch (e) {
           reject(e);
@@ -250,6 +252,9 @@ async function saveFirestoreDB(dbObj) {
 
   return new Promise((resolve, reject) => {
     const parsed = new URL(url);
+    if (!firestoreUpdateTime) return reject(new Error('No existe una versión Firestore verificada'));
+    parsed.searchParams.set('currentDocument.updateTime', firestoreUpdateTime);
+    for (const field of ['db', 'version', 'updatedAt']) parsed.searchParams.append('updateMask.fieldPaths', field);
     const req = https.request(parsed, {
       method: 'PATCH',
       headers: {
@@ -434,58 +439,9 @@ async function runSync() {
   console.log(`\n=== Obteniendo datos actuales de Firebase Firestore... ===`);
   let currentDB = await getFirestoreDB();
 
-  // Cargar base de seguridad si Firestore está vacío o incompleto
-  const backupDir = path.join(__dirname, '..', 'Archivos', 'backups');
-  let safetyDB = null;
-  if (fs.existsSync(backupDir)) {
-    const backupFiles = fs.readdirSync(backupDir).filter(f => f.endsWith('.json')).sort().reverse();
-    for (const bf of backupFiles) {
-      try {
-        let raw = fs.readFileSync(path.join(backupDir, bf), 'utf8');
-        if (raw.charCodeAt(0) === 0xFEFF) raw = raw.slice(1);
-        const parsed = JSON.parse(raw);
-        const candidate = parsed.fields && parsed.fields.db ? convertFirestoreValue(parsed.fields.db) : parsed;
-        if (candidate && candidate.jugadores && candidate.jugadores.length >= 25) {
-          safetyDB = candidate;
-          console.log(`✓ Base de datos de seguridad cargada desde backup ${bf}`);
-          break;
-        }
-      } catch (e) {}
-    }
-  }
-
-  if (!currentDB || !currentDB.jugadores || currentDB.jugadores.length < 25 || !currentDB.partidos || currentDB.partidos.length < 30) {
-    console.warn(`Firestore contiene datos parciales o vacíos. Restaurando base completa desde seguridad...`);
-    if (safetyDB) {
-      currentDB = JSON.parse(JSON.stringify(safetyDB));
-    } else {
-      currentDB = { jugadores: [], partidos: [], calendario: [], todasJornadas: [], copaJornadas: [], economia: { cuotas: [] }, clasificacion: [] };
-    }
-  } else if (safetyDB) {
-    // Fusión de campos clave de seguridad (fotos, notas, cuotas)
-    if (safetyDB.jugadores && currentDB.jugadores) {
-      safetyDB.jugadores.forEach(sj => {
-        const cj = currentDB.jugadores.find(j => j.id === sj.id || (j.nombre && sj.nombre && j.nombre.toLowerCase() === sj.nombre.toLowerCase()));
-        if (cj) {
-          if (sj.foto && !cj.foto) cj.foto = sj.foto;
-          if (sj.notas && !cj.notas) cj.notas = sj.notas;
-        } else {
-          currentDB.jugadores.push(sj);
-        }
-      });
-    }
-    if (safetyDB.partidos && currentDB.partidos) {
-      safetyDB.partidos.forEach(sp => {
-        if (sp.codigo && sp.codigo.startsWith('Pret_')) {
-          if (!currentDB.partidos.some(p => p.codigo === sp.codigo)) {
-            currentDB.partidos.unshift(sp);
-          }
-        }
-      });
-    }
-    if (safetyDB.economia && (!currentDB.economia || !currentDB.economia.cuotas || currentDB.economia.cuotas.length === 0)) {
-      currentDB.economia = safetyDB.economia;
-    }
+  // No restaurar copias antiguas automáticamente sobre datos vivos.
+  if (!currentDB || !Array.isArray(currentDB.jugadores) || currentDB.jugadores.length < 25 || !Array.isArray(currentDB.partidos) || currentDB.partidos.length < 30) {
+    throw new Error('Base Firestore incompleta: requiere restauración manual verificada');
   }
 
   // 4. Merge no destructivo
@@ -507,16 +463,17 @@ async function runSync() {
   // Validación de integridad estricta antes de escribir en Firestore
   if (!updatedDB.jugadores || updatedDB.jugadores.length < 25 || !updatedDB.partidos || updatedDB.partidos.length < 35) {
     console.error(`✗ ERROR: La base de datos resultante no supera el test de integridad (jugadores: ${updatedDB.jugadores?.length}, partidos: ${updatedDB.partidos?.length}). Abortando escritura en Firestore para proteger datos.`);
-    return;
+    throw new Error('Validación de integridad fallida');
   }
 
   // 5. Guardar en Firestore
   console.log(`\n=== Guardando datos actualizados en Firestore... ===`);
   try {
-    await saveFirestoreDB(updatedDB);
+    const saved = await saveFirestoreDB(updatedDB);
+    if (!saved?.updateTime) throw new Error('Firestore no confirmó la versión publicada');
     console.log(`✓ Datos guardados exitosamente en Firestore.`);
   } catch (err) {
-    console.error(`✗ Error al guardar en Firestore:`, err.message);
+    throw new Error(`Error al guardar en Firestore: ${err.message}`);
   }
 
   // 6. Guardar snapshot local de backup
