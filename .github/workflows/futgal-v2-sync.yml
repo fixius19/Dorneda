@@ -48,9 +48,21 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: node private-checkpoint.mjs save
+      - name: Extract current official standings
+        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        working-directory: tools/futgal
+        run: |
+          for attempt in 1 2 3; do
+            if node actualizar-clasificacion-oficial.js; then exit 0; fi
+            sleep $((attempt * 2))
+          done
+          exit 1
       - name: Stage validated league snapshot
         if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
-        run: cp tools/futgal/competicion.json competicion.json
+        run: |
+          cp tools/futgal/competicion.json competicion.json
+          cp tools/futgal/clasificacion-oficial.json clasificacion-oficial.json
+          node scripts/import-snapshot.mjs
       - name: Import validated snapshot
         if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         env:
