@@ -5,8 +5,15 @@ declare result jsonb; removed bigint; run_id uuid;
 begin
 perform pg_advisory_xact_lock(3990553);
 insert into public.sync_runs(status,details) values ('running',jsonb_build_object('phase','event_reconciliation')) returning id into run_id;
+if exists (
+ select 1 from public.match_reports r join public.matches m on m.id=r.match_id
+ where m.competition_id='2026-2027-liga' and (
+ jsonb_typeof(r.payload->'goles') is distinct from 'array' or
+ jsonb_typeof(r.payload->'equipo_local'->'tarjetas') is distinct from 'array' or
+ jsonb_typeof(r.payload->'equipo_visitante'->'tarjetas') is distinct from 'array')
+) then raise exception 'Incomplete official events'; end if;
 result := public.normalize_futgal_events();
--- The normalizer validates the source before stale rows are removed.
+-- Only source-owned event keys are eligible for reconciliation.
 delete from public.match_events e
 using public.match_reports r, public.matches m
 where e.match_id=r.match_id and m.id=r.match_id
