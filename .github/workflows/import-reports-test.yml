@@ -1,0 +1,26 @@
+name: Dorneda v2 - Importar actas
+on:
+  push:
+    branches: [dorneda-v2]
+    paths:
+      - scripts/import-reports.mjs
+      - .github/workflows/import-reports-test.yml
+permissions:
+  contents: read
+concurrency:
+  group: dorneda-v2-supabase-import
+  cancel-in-progress: false
+jobs:
+  reports:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/import-reports.mjs
+      - run: node scripts/import-reports.mjs --apply
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
