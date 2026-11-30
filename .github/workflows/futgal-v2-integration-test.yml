@@ -1,0 +1,26 @@
+name: FUTGAL v2 integration test
+on:
+  push:
+    branches: [dorneda-v2]
+    paths: ['.github/workflows/futgal-v2-integration-test.yml']
+permissions:
+  contents: read
+concurrency:
+  group: dorneda-v2-supabase-import
+  cancel-in-progress: false
+jobs:
+  snapshot:
+    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node scripts/import-snapshot.mjs
+      - name: Apply snapshot to isolated test database
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node scripts/import-snapshot.mjs --apply
