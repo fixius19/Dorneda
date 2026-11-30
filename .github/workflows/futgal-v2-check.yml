@@ -20,3 +20,6 @@ jobs:
           node --check tools/futgal/player-stats.js
           node --check tools/futgal/stats-cache.js
           node -e "require('./tools/futgal/player-stats'); require('./tools/futgal/stats-cache')"
+          node --check scripts/normalize-supabase.mjs
+          node scripts/normalize-supabase.mjs
+          node --test tools/futgal/player-stats.test.js
