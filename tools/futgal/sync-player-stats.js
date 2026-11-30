@@ -4,14 +4,21 @@ const fs=require('node:fs');
 async function main(){
  const apply=process.argv.includes('--apply');
  const targetFile=process.argv.find(a=>a.startsWith('--targets='))?.slice(10);
- if(!targetFile) throw Error('Explicit targets file required');
- const targets=JSON.parse(fs.readFileSync(targetFile,'utf8'));
- if(!Array.isArray(targets)||targets.length>500) throw Error('Invalid targets');
+ const automatic=process.argv.includes('--auto');
+ if(automatic===Boolean(targetFile)) throw Error('Choose exactly one target source');
  const url=process.env.SUPABASE_URL,key=process.env.SUPABASE_SECRET_KEY;
- if(apply&&(url!=='https://vychztxbjsuimpoctlxi.supabase.co'||!key?.startsWith('sb_secret_'))) throw Error('Invalid test credentials');
+ if((apply||automatic)&&(url!=='https://vychztxbjsuimpoctlxi.supabase.co'||!key?.startsWith('sb_secret_'))) throw Error('Invalid test credentials');
+ let targets;
+ if(automatic){
+ const res=await fetch(url+'/rest/v1/rpc/futgal_stats_targets',{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(30000)});
+ if(!res.ok) throw Error('Target selection failed HTTP '+res.status);
+ targets=await res.json();
+ }else targets=JSON.parse(fs.readFileSync(targetFile,'utf8'));
+ if(!Array.isArray(targets)||targets.length>(automatic?20:500)) throw Error('Invalid targets');
+ if(!targets.length){console.log('No eligible targets');return;}
  let cache={};
  if(apply){
- const res=await fetch(url+'/rest/v1/futgal_player_stats?select=*',{headers:{apikey:key},signal:AbortSignal.timeout(30000)});
+ const res=await fetch(url+'/rest/v1/futgal_player_stats?select=*&team_id=eq.3990553&competition_id=eq.2026-2027-liga',{headers:{apikey:key},signal:AbortSignal.timeout(30000)});
  if(!res.ok) throw Error('Cache unavailable');
  for(const row of await res.json()) cache[JSON.stringify([row.futgal_id,row.competition_id,row.team_id])]={...row,schemaVersion:1};
  }
