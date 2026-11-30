@@ -96,8 +96,15 @@ declare result jsonb; removed bigint; run_id uuid;
 begin
 perform pg_advisory_xact_lock(3990553);
 insert into public.sync_runs(status,details) values ('running',jsonb_build_object('phase','event_reconciliation')) returning id into run_id;
+if exists (
+ select 1 from public.match_reports r join public.matches m on m.id=r.match_id
+ where m.competition_id='2026-2027-liga' and (
+ jsonb_typeof(r.payload->'goles') is distinct from 'array' or
+ jsonb_typeof(r.payload->'equipo_local'->'tarjetas') is distinct from 'array' or
+ jsonb_typeof(r.payload->'equipo_visitante'->'tarjetas') is distinct from 'array')
+) then raise exception 'Incomplete official events'; end if;
 result := public.normalize_futgal_events();
--- The normalizer validates the source before stale rows are removed.
+-- Only source-owned event keys are eligible for reconciliation.
 delete from public.match_events e
 using public.match_reports r, public.matches m
 where e.match_id=r.match_id and m.id=r.match_id
@@ -138,23 +145,8 @@ if exists (
  or jsonb_array_length(case when jsonb_typeof(x.team->'titulares')='array' then x.team->'titulares' else '[]'::jsonb end) not between 7 and 11)
 ) then raise exception 'Incomplete official lineup'; end if;
 result := public.normalize_futgal_lineups();
-delete from public.match_lineups l
-using public.match_reports r, public.matches m, public.players p
-where l.match_id=r.match_id and m.id=r.match_id and p.id=l.player_id
-and m.competition_id='2026-2027-liga'
-and p.source_identity like '2026-2027:'||l.team_id||':%'
-and l.minutes is null
-and not exists (
- select 1 from (values
- (m.home_team_id,r.payload->'equipo_local'->'titulares'),
- (m.home_team_id,r.payload->'equipo_local'->'suplentes'),
- (m.away_team_id,r.payload->'equipo_visitante'->'titulares'),
- (m.away_team_id,r.payload->'equipo_visitante'->'suplentes')
- ) x(team_id,items)
- cross join lateral jsonb_array_elements(x.items) j(item)
- where x.team_id=l.team_id and upper(trim(j.item->>'jugador'))=upper(trim(p.name))
-);
-get diagnostics removed=row_count;
+-- Preserve existing lineups until row-level provenance is established.
+removed := 0;
 return result||jsonb_build_object('removed_stale_lineups',removed);
 end $$;
 revoke all on function public.reconcile_futgal_lineups() from public,anon,authenticated;
@@ -240,9 +232,13 @@ order by st.fetched_at nulls first,p.futgal_id limit 20
 $$;
 revoke all on function public.futgal_stats_targets() from public,anon,authenticated;
 grant execute on function public.futgal_stats_targets() to service_role;
+create temp table baseline_counts as select (select count(*) from public.match_lineups) as lineups,(select count(*) from public.match_events) as events;
 select public.normalize_futgal_pipeline();
 select public.import_futgal_player_stats('[]'::jsonb) as empty_batch;
 select count(*) as eligible_targets from public.futgal_stats_targets();
-select has_function_privilege('authenticated','public.import_futgal_snapshot(jsonb,jsonb,jsonb,jsonb)','execute') as member_snapshot_access,has_function_privilege('anon','public.futgal_stats_targets()','execute') as anon_targets_access;
+do $$ begin
+if (select count(*) from public.match_lineups)<(select lineups from baseline_counts) then raise exception 'Lineup loss'; end if;
+if has_function_privilege('authenticated','public.import_futgal_snapshot(jsonb,jsonb,jsonb,jsonb)','execute') or has_function_privilege('anon','public.futgal_stats_targets()','execute') then raise exception 'Unexpected public permissions'; end if;
+end $$;
 rollback;
-select to_regprocedure('public.import_futgal_snapshot(jsonb,jsonb,jsonb,jsonb)') is null as snapshot_rolled_back,to_regprocedure('public.futgal_stats_targets()') is null as targets_rolled_back;
+select to_regprocedure('public.import_futgal_snapshot(jsonb,jsonb,jsonb,jsonb)') is null as snapshot_rolled_back,to_regprocedure('public.futgal_stats_targets()') is null as targets_rolled_back,(select count(*) from public.match_lineups) as lineups,(select count(*) from public.match_events) as events;
