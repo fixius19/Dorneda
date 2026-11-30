@@ -3829,6 +3829,14 @@ function mapaCheckpointsCalendario(
         0
       );
 
+    // Never publish a newly dated snapshot if any known report is stale or missing.
+    const staleReports = tareas.filter(t =>
+      !cacheActaReciente(cacheActas[t.url], t.jornada, ultimaJornadaConActas)
+    );
+    if (staleReports.length) {
+      throw new Error('Snapshot rejected: ' + staleReports.length + ' stale or missing reports');
+    }
+
     const competicion = {
       versionFormato: 2,
       fechaExtraccion:
