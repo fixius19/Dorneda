@@ -1,0 +1,54 @@
+name: FUTGAL v2 live extraction test
+on:
+  push:
+    branches: [dorneda-v2]
+    paths: ['.github/workflows/futgal-v2-extraction-test.yml']
+permissions:
+  contents: read
+concurrency:
+  group: dorneda-v2-supabase-import
+  cancel-in-progress: false
+jobs:
+  extract:
+    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: tools/futgal
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Restore private checkpoint
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node private-checkpoint.mjs restore
+      - name: Extract league
+        id: extract
+        run: |
+          start=$SECONDS
+          if node actualizar-futgal.js > "$RUNNER_TEMP/futgal-extract.log" 2>&1; then
+            echo "Extraction completed in $((SECONDS-start)) seconds"
+          else
+            echo "Extraction failed after $((SECONDS-start)) seconds"
+            exit 1
+          fi
+      - name: Save private checkpoint
+        if: always() && (steps.extract.outcome == 'success' || steps.extract.outcome == 'failure')
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node private-checkpoint.mjs save
+      - name: Extract standings
+        run: node actualizar-clasificacion-oficial.js > "$RUNNER_TEMP/futgal-standings.log" 2>&1
+      - name: Validate fresh snapshot without importing
+        working-directory: .
+        run: |
+          cp tools/futgal/competicion.json competicion.json
+          cp tools/futgal/clasificacion-oficial.json clasificacion-oficial.json
+          node scripts/import-snapshot.mjs
