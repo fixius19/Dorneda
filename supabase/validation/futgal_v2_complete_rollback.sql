@@ -232,13 +232,16 @@ order by st.fetched_at nulls first,p.futgal_id limit 20
 $$;
 revoke all on function public.futgal_stats_targets() from public,anon,authenticated;
 grant execute on function public.futgal_stats_targets() to service_role;
-create temp table baseline_counts as select (select count(*) from public.match_lineups) as lineups,(select count(*) from public.match_events) as events;
-select public.normalize_futgal_pipeline();
-select public.import_futgal_player_stats('[]'::jsonb) as empty_batch;
-select count(*) as eligible_targets from public.futgal_stats_targets();
-do $$ begin
-if (select count(*) from public.match_lineups)<(select lineups from baseline_counts) then raise exception 'Lineup loss'; end if;
+do $$
+declare baseline_lineups bigint; result jsonb;
+begin
+select count(*) into baseline_lineups from public.match_lineups;
+result := public.normalize_futgal_pipeline();
+if (select count(*) from public.match_lineups)<baseline_lineups then raise exception 'Lineup loss'; end if;
 if has_function_privilege('authenticated','public.import_futgal_snapshot(jsonb,jsonb,jsonb,jsonb)','execute') or has_function_privilege('anon','public.futgal_stats_targets()','execute') then raise exception 'Unexpected public permissions'; end if;
 end $$;
+select public.import_futgal_player_stats('[]'::jsonb) as empty_batch;
+select count(*) as eligible_targets from public.futgal_stats_targets();
+
 rollback;
 select to_regprocedure('public.import_futgal_snapshot(jsonb,jsonb,jsonb,jsonb)') is null as snapshot_rolled_back,to_regprocedure('public.futgal_stats_targets()') is null as targets_rolled_back,(select count(*) from public.match_lineups) as lineups,(select count(*) from public.match_events) as events;
