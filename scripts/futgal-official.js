@@ -11,7 +11,7 @@
   const CACHE_KEY = 'dorneda_futgal_official_cache_v1';
   const META_KEY = 'dorneda_futgal_official_meta_v1';
   const RAW_FALLBACK =
-    'https://raw.githubusercontent.com/felopezgr-esp/AppDorneda/main/competicion.json';
+    'https://raw.githubusercontent.com/fixius19/Dorneda/main/competicion.json';
 
   const state = {
     data: null,
@@ -298,7 +298,7 @@
   }
 
   async function fetchJson(url) {
-    const res = await fetch(url, { cache: 'no-store' });
+    const res = await fetch(url, { cache: 'no-cache', signal: AbortSignal.timeout(15000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
   }
@@ -307,14 +307,13 @@
     state.loading = true;
     state.error = null;
 
-    const stamp = Date.now();
     const urls = [];
 
     if (/^https?:$/i.test(location.protocol)) {
-      urls.push(new URL(`competicion.json?v=${stamp}`, location.href).href);
+      urls.push(new URL(`competicion.json`, location.href).href);
     }
 
-    urls.push(`${RAW_FALLBACK}?v=${stamp}`);
+    urls.push(RAW_FALLBACK);
 
     let lastError = null;
 
