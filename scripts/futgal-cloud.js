@@ -62,7 +62,8 @@
     const res = await fetch(WORKER_URL + path, {
       ...options,
       headers,
-      cache: 'no-store'
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15000)
     });
 
     const text = await res.text();
