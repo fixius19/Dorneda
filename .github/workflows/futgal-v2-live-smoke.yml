@@ -1,0 +1,25 @@
+name: FUTGAL v2 live smoke
+on:
+  push:
+    branches: [feat/futgal-v2-extractor]
+    paths:
+      - 'tools/futgal/live-smoke.js'
+      - '.github/workflows/futgal-v2-live-smoke.yml'
+      - 'tools/futgal/player-stats.js'
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: tools/futgal
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: node live-smoke.js
