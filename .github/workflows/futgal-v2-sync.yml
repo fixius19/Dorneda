@@ -29,6 +29,28 @@ jobs:
         run: |
           npm install --ignore-scripts
           npx playwright install --with-deps chromium
+      - name: Restore private checkpoint
+        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        working-directory: tools/futgal
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node private-checkpoint.mjs restore
+      - name: Extract current official reports
+        id: extract
+        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        working-directory: tools/futgal
+        run: node actualizar-futgal.js
+      - name: Save private checkpoint
+        if: always() && inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && steps.extract.outcome != 'skipped' && steps.extract.outcome != 'cancelled'
+        working-directory: tools/futgal
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node private-checkpoint.mjs save
+      - name: Stage validated league snapshot
+        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        run: cp tools/futgal/competicion.json competicion.json
       - name: Import validated snapshot
         if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         env:
