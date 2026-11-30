@@ -11,8 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
       - run: |
@@ -25,3 +25,4 @@ jobs:
           node --test tools/futgal/player-stats.test.js
           node --check scripts/import-snapshot.mjs
           node scripts/import-snapshot.mjs
+          node --check tools/futgal/sync-player-stats.js
