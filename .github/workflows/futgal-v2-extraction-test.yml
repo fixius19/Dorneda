@@ -45,7 +45,16 @@ jobs:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: node private-checkpoint.mjs save
       - name: Extract standings
-        run: node actualizar-clasificacion-oficial.js > "$RUNNER_TEMP/futgal-standings.log" 2>&1
+        run: |
+          for attempt in 1 2 3; do
+            if node actualizar-clasificacion-oficial.js > "$RUNNER_TEMP/futgal-standings.log" 2>&1; then
+              echo "Standings extracted on attempt $attempt"
+              exit 0
+            fi
+            echo "Standings extraction failed on attempt $attempt"
+            if [ "$attempt" -lt 3 ]; then sleep 10; fi
+          done
+          exit 1
       - name: Validate fresh snapshot without importing
         working-directory: .
         run: |
