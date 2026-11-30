@@ -1,0 +1,46 @@
+name: FUTGAL v2 isolated synchronization
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Write to isolated Dorneda Supabase project'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: dorneda-v2-supabase-import
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Validate snapshot
+        run: node scripts/import-snapshot.mjs
+      - name: Install extractor dependencies
+        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        working-directory: tools/futgal
+        run: |
+          npm install --ignore-scripts
+          npx playwright install --with-deps chromium
+      - name: Import validated snapshot
+        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node scripts/import-snapshot.mjs --apply
+      - name: Refresh verified player statistics
+        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node tools/futgal/sync-player-stats.js --auto --apply
+      - name: Reject unapproved writes
+        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED != 'true'
+        run: exit 1
