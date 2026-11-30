@@ -1,0 +1,22 @@
+name: FUTGAL v2 isolated checks
+on:
+  push:
+    branches: [feat/futgal-v2-extractor]
+  pull_request:
+    branches: [dorneda-v2]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --check tools/futgal/actualizar-futgal.js
+          node --check tools/futgal/player-stats.js
+          node --check tools/futgal/stats-cache.js
+          node -e "require('./tools/futgal/player-stats'); require('./tools/futgal/stats-cache')"
