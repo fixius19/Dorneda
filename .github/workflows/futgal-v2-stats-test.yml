@@ -1,0 +1,30 @@
+name: FUTGAL v2 statistics test
+on:
+  push:
+    branches: [dorneda-v2]
+    paths:
+      - '.github/workflows/futgal-v2-stats-test.yml'
+permissions:
+  contents: read
+concurrency:
+  group: dorneda-v2-supabase-import
+  cancel-in-progress: false
+jobs:
+  stats:
+    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts
+        working-directory: tools/futgal
+      - run: npx playwright install --with-deps chromium
+        working-directory: tools/futgal
+      - name: Validate and import statistics
+        run: node tools/futgal/sync-player-stats.js --auto --apply
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
