@@ -28,7 +28,6 @@ jobs:
     env:
       CI: "true"
       TZ: Europe/Madrid
-      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
 
     steps:
       - name: Descargar repositorio
@@ -52,6 +51,10 @@ jobs:
         if: steps.cache-futgal.outputs.cache-hit != 'true'
         working-directory: tools/futgal
         run: npm install --no-audit --no-fund
+
+      - name: Instalar Chrome para Playwright
+        working-directory: tools/futgal
+        run: npx playwright install chrome
 
       # AppDorneda integridad actas v1
       - name: Sincronizar con último JSON oficial validado
