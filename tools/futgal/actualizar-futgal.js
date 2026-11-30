@@ -1289,6 +1289,19 @@ async function extraerActa(page) {
       };
     }
 
+    function officialPlayerId(row) {
+      const ids = new Set();
+      for (const a of row.querySelectorAll('a')) {
+        for (const attr of ['href', 'onclick']) {
+          const value = a.getAttribute(attr) || '';
+          if (!/NFG_EstadisticasJugador/i.test(value)) continue;
+          const match = value.match(/[?&]jugador=(\d+)(?=[&'"\s)]|$)/i);
+          if (match) ids.add(match[1]);
+        }
+      }
+      return ids.size === 1 ? [...ids][0] : null;
+    }
+
     function jugadores(block, titulo) {
       if (!block) return [];
 
@@ -1321,6 +1334,7 @@ async function extraerActa(page) {
             tr.querySelectorAll('td');
 
           return {
+            futgal_id: officialPlayerId(tr),
             dorsal: clean(
               tds[0]?.textContent || ''
             ),
@@ -1419,6 +1433,8 @@ async function extraerActa(page) {
               ''
             )
           );
+        } else if (/^DEL\.\s*Campo:/i.test(texto)) {
+          salida.delegado_campo = clean(texto.replace(/^DEL\.\s*Campo:/i, ''));
         } else if (
           /^Entrenador:/i.test(texto)
         ) {
