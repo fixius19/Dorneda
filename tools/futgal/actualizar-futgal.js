@@ -1289,6 +1289,19 @@ async function extraerActa(page) {
       };
     }
 
+    function officialPlayerId(row) {
+      const ids = new Set();
+      for (const a of [row, ...row.querySelectorAll('a')]) {
+        for (const attr of ['href', 'onclick']) {
+          const value = a.getAttribute(attr) || '';
+          if (!/NFG_EstadisticasJugador/i.test(value)) continue;
+          const match = value.match(/[?&]jugador=(\d+)(?=[&'"\s)]|$)/i);
+          if (match) ids.add(match[1]);
+        }
+      }
+      return ids.size === 1 ? [...ids][0] : null;
+    }
+
     function jugadores(block, titulo) {
       if (!block) return [];
 
@@ -1321,6 +1334,7 @@ async function extraerActa(page) {
             tr.querySelectorAll('td');
 
           return {
+            futgal_id: officialPlayerId(tr),
             dorsal: clean(
               tds[0]?.textContent || ''
             ),
@@ -1419,6 +1433,8 @@ async function extraerActa(page) {
               ''
             )
           );
+        } else if (/^DEL\.\s*Campo:/i.test(texto)) {
+          salida.delegado_campo = clean(texto.replace(/^DEL\.\s*Campo:/i, ''));
         } else if (
           /^Entrenador:/i.test(texto)
         ) {
@@ -2250,6 +2266,14 @@ function cacheActaValida(entry) {
     entry.validacion &&
     entry.validacion.correcto === true
   );
+}
+
+// Cache freshness is separate from structural validity.
+function cacheActaReciente(entry, jornada, ultimaJornada) {
+  if (!cacheActaValida(entry) || entry.schemaVersion !== 2) return false;
+  const age = Date.now() - Date.parse(entry.fetchedAt);
+  const ttl = (jornada >= ultimaJornada - 1 ? 24 : 168) * 3600000;
+  return Number.isFinite(age) && age >= 0 && age < ttl;
 }
 
 async function leerActaEnPagina(actaPage) {
@@ -3386,6 +3410,7 @@ function mapaCheckpointsCalendario(
       `   Actas detectadas en calendario: ${tareas.length}`
     );
 
+    const ultimaJornadaConActas = Math.max(0, ...tareas.map(t => t.jornada));
     const pendientes = [];
 
     for (
@@ -3396,8 +3421,8 @@ function mapaCheckpointsCalendario(
       const t = tareas[n];
 
       if (
-        cacheActaValida(
-          cacheActas[t.url]
+        cacheActaReciente(
+          cacheActas[t.url], t.jornada, ultimaJornadaConActas
         )
       ) {
         registrar(
@@ -3437,6 +3462,8 @@ function mapaCheckpointsCalendario(
 
       if (r.ok) {
         cacheActas[t.url] = {
+          schemaVersion: 2,
+          fetchedAt: new Date().toISOString(),
           ok: true,
           jornada:
             t.jornada,
@@ -3536,6 +3563,8 @@ function mapaCheckpointsCalendario(
 
         if (r.ok) {
           cacheActas[t.url] = {
+            schemaVersion: 2,
+            fetchedAt: new Date().toISOString(),
             ok: true,
             jornada:
               t.jornada,
@@ -3799,6 +3828,14 @@ function mapaCheckpointsCalendario(
           j.totalActasIntegradas,
         0
       );
+
+    // Never publish a newly dated snapshot if any known report is stale or missing.
+    const staleReports = tareas.filter(t =>
+      !cacheActaReciente(cacheActas[t.url], t.jornada, ultimaJornadaConActas)
+    );
+    if (staleReports.length) {
+      throw new Error('Snapshot rejected: ' + staleReports.length + ' stale or missing reports');
+    }
 
     const competicion = {
       versionFormato: 2,

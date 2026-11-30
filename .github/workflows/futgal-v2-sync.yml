@@ -1,0 +1,80 @@
+name: FUTGAL v2 isolated synchronization
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Write to isolated Dorneda Supabase project'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: dorneda-v2-supabase-import
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Validate snapshot
+        run: node scripts/import-snapshot.mjs
+      - name: Install extractor dependencies
+        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        working-directory: tools/futgal
+        run: |
+          npm install --ignore-scripts
+          npx playwright install --with-deps chromium
+      - name: Restore private checkpoint
+        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        working-directory: tools/futgal
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node private-checkpoint.mjs restore
+      - name: Extract current official reports
+        id: extract
+        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        working-directory: tools/futgal
+        run: node actualizar-futgal.js
+      - name: Save private checkpoint
+        if: always() && inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && steps.extract.outcome != 'skipped' && steps.extract.outcome != 'cancelled'
+        working-directory: tools/futgal
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node private-checkpoint.mjs save
+      - name: Extract current official standings
+        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        working-directory: tools/futgal
+        run: |
+          for attempt in 1 2 3; do
+            if node actualizar-clasificacion-oficial.js; then exit 0; fi
+            sleep $((attempt * 2))
+          done
+          exit 1
+      - name: Stage validated league snapshot
+        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        run: |
+          cp tools/futgal/competicion.json competicion.json
+          cp tools/futgal/clasificacion-oficial.json clasificacion-oficial.json
+          node scripts/import-snapshot.mjs
+      - name: Import validated snapshot
+        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node scripts/import-snapshot.mjs --apply
+      - name: Refresh verified player statistics
+        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node tools/futgal/sync-player-stats.js --auto --apply
+      - name: Reject unapproved writes
+        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED != 'true'
+        run: exit 1
