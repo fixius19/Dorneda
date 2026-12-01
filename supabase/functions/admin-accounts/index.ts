@@ -1,7 +1,11 @@
 import {createClient} from "npm:@supabase/supabase-js@2.89.0";
-const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Cache-Control":"no-store"};
-const reply=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers});
+const baseHeaders={"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Cache-Control":"no-store"};
 Deno.serve(async req=>{
+ const origin=req.headers.get("Origin");
+ const allowed=(Deno.env.get("DORNEDA_ALLOWED_ORIGINS")||"").split(",").map(s=>s.trim()).filter(Boolean);
+ const headers={...baseHeaders,"Vary":"Origin",...(origin&&allowed.includes(origin)?{"Access-Control-Allow-Origin":origin}:{})};
+ const reply=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers});
+ if(origin&&!allowed.includes(origin))return reply(403,{error:"Origen no autorizado"});
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(req.method!=="POST")return reply(405,{error:"Método no permitido"});
  try{
