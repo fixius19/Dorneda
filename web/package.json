@@ -11,6 +11,9 @@
     "react-dom": "19.2.0"
   },
   "devDependencies": {
-    "vite": "6.4.1"
+    "vite": "6.4.6"
+  },
+  "overrides": {
+    "rollup": "4.69.1"
   }
 }

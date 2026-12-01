@@ -26,17 +26,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: '22'
+      - name: Record start
+        run: echo "SYNC_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - name: Validate snapshot
         run: node scripts/import-snapshot.mjs
       - name: Install extractor dependencies
         if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         working-directory: tools/futgal
         run: |
-          npm install --ignore-scripts
+          npm ci --ignore-scripts --no-audit --no-fund
           npx playwright install --with-deps chromium
       - name: Restore private checkpoint
         if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
@@ -49,7 +53,11 @@ jobs:
         id: extract
         if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         working-directory: tools/futgal
-        run: node actualizar-futgal.js > "$RUNNER_TEMP/futgal-extract.log" 2>&1
+        run: |
+          if ! node actualizar-futgal.js > "$RUNNER_TEMP/futgal-extract.log" 2>&1; then
+            echo '::error::Official report extraction failed'
+            exit 1
+          fi
       - name: Save private checkpoint
         if: always() && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && steps.extract.outcome != 'skipped' && steps.extract.outcome != 'cancelled'
         working-directory: tools/futgal
@@ -63,7 +71,8 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             if node actualizar-clasificacion-oficial.js > "$RUNNER_TEMP/futgal-standings.log" 2>&1; then exit 0; fi
-            sleep 10
+            echo "::warning::Standings extraction attempt $attempt failed"
+            if [ "$attempt" -lt 3 ]; then sleep 10; fi
           done
           exit 1
       - name: Stage validated league snapshot
@@ -89,3 +98,10 @@ jobs:
       - name: Reject unapproved writes
         if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED != 'true'
         run: exit 1
+      - name: Record synchronization duration
+        if: always()
+        run: |
+          if [ -n "${SYNC_STARTED:-}" ]; then
+            echo "Synchronization job elapsed: $(( $(date +%s) - SYNC_STARTED )) seconds" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "Job status: ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
