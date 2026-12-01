@@ -67,5 +67,24 @@ begin
  if public.consume_dorneda_login_attempt(u) is distinct from true then raise exception 'Window did not reset'; end if;
  if public.resolve_dorneda_login(u) is not null then raise exception 'Unknown account resolved'; end if;
 end $validation$;
+do $roles$
+declare a uuid; outsider uuid:=gen_random_uuid(); role_name text;
+begin
+ select user_id into a from public.user_roles where role='admin' limit 1;
+ if a is null then raise exception 'Administrator required for validation'; end if;
+ perform set_config('request.jwt.claim.sub',outsider::text,true);
+ perform set_config('request.jwt.claims',json_build_object('sub',outsider,'role','authenticated')::text,true);
+ begin perform public.admin_register_account(outsider,'Test','viewer'); raise exception 'Unauthorized registration allowed'; exception when insufficient_privilege then null; end;
+ begin perform public.admin_revoke_account(a); raise exception 'Unauthorized revocation allowed'; exception when insufficient_privilege then null; end;
+ foreach role_name in array array['staff','viewer'] loop
+ update public.user_roles set role=role_name where user_id=a;
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ perform set_config('request.jwt.claims',json_build_object('sub',a,'role','authenticated')::text,true);
+ begin perform public.admin_register_account(outsider,'Test','viewer'); raise exception 'Nonadmin registration allowed'; exception when insufficient_privilege then null; end;
+ begin perform public.admin_revoke_account(outsider); raise exception 'Nonadmin revocation allowed'; exception when insufficient_privilege then null; end;
+ end loop;
+ update public.user_roles set role='admin' where user_id=a;
+ begin perform public.admin_revoke_account(a); raise exception 'Self revocation allowed'; exception when insufficient_privilege then null; end;
+end $roles$;
 select 'Authentication migration checks passed' as validation,true as passed;
 rollback;
