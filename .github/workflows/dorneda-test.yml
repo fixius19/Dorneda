@@ -2,7 +2,7 @@ name: Dorneda isolated test build
 on:
   push:
     branches: ['test/dorneda-v2']
-    paths: ['web/**', '.github/workflows/dorneda-test.yml']
+    paths: ['web/**', 'supabase/functions/**', 'supabase/validation/edge-body.test.mjs', '.github/workflows/dorneda-test.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'
+      - name: Test Edge request validation
+        run: node supabase/validation/edge-body.test.mjs
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: web
       - run: npm run build
