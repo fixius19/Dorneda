@@ -16,8 +16,8 @@ begin
  if n>120 then return false; end if;
  delete from public.dorneda_login_limits where window_start<t-interval '1 day' and bucket<>'global';
  insert into public.dorneda_login_limits as b values ('user:'||p_username,t,1)
- on conflict(bucket) do update set window_start=case when b.window_start<=t-interval '15 minutes' then t else b.window_start end, attempts=case when b.window_start<=t-interval '15 minutes' then 1 else least(b.attempts+1,11) end returning attempts into n;
- return n<=10;
+ on conflict(bucket) do update set window_start=case when b.window_start<=t-interval '15 minutes' then t else b.window_start end, attempts=case when b.window_start<=t-interval '15 minutes' then 1 else least(b.attempts+1,4) end returning attempts into n;
+ return n<=3;
 end $fn$;
 revoke all on function public.consume_dorneda_login_attempt(text) from public,anon,authenticated;
 grant execute on function public.consume_dorneda_login_attempt(text) to service_role;
