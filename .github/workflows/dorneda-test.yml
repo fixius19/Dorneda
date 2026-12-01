@@ -48,10 +48,9 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: '22'
-      - name: Resolve extractor lockfile
+      - name: Install locked extractor dependencies
         working-directory: tools/futgal
         run: |
-          if [ ! -f package-lock.json ]; then npm install --package-lock-only --ignore-scripts --no-audit --no-fund; fi
           npm ci --ignore-scripts --no-audit --no-fund
           npm audit --audit-level=high
       - name: Validate snapshot without writes
