@@ -31,6 +31,10 @@ Deno.serve(async req=>{
  // Do not delete on ambiguous RPC outcome; report for manual reconciliation.
  return reply(409,{error:"Alta incompleta. Requiere revisión administrativa",account_id:id});
  }
- return reply(201,{created:true,user_id:id});
+ const redirect=Deno.env.get("DORNEDA_AUTH_REDIRECT_URL");
+ if(!redirect)return reply(201,{created:true,user_id:id,confirmation_sent:false});
+ const mailer=createClient(url,anon,{auth});
+ const confirmation=await mailer.auth.resend({type:"signup",email:b.email.trim(),options:{emailRedirectTo:redirect}});
+ return reply(201,{created:true,user_id:id,confirmation_sent:!confirmation.error});
  }catch{return reply(400,{error:"No se pudo procesar la operación"});}
 });
