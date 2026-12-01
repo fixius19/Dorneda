@@ -33,16 +33,16 @@ grant execute on function public.admin_set_role(uuid,text),public.admin_add_note
 -- Test with existing administrator and squad member, without creating accounts.
 select set_config('dorneda.test_admin',(select user_id::text from public.user_roles where role='admin' limit 1),true);
 select set_config('dorneda.test_player',(select player_id::text from public.squads where team_id='3990553' and season_id='2026-2027' limit 1),true);
-create temporary table admin_test_results(test text, passed boolean);
-grant select,insert on admin_test_results to authenticated;
+create temporary table pg_temp.admin_test_results(test text, passed boolean);
+grant select,insert on pg_temp.admin_test_results to authenticated;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
 do $test$
 begin
- begin perform public.admin_add_note(current_setting('dorneda.test_player')::uuid,'ROLLBACK TEST'); raise exception 'Unexpected success'; exception when insufficient_privilege then insert into admin_test_results values('unauthorized_note',true); end;
- begin perform public.admin_add_fee(current_setting('dorneda.test_player')::uuid,1,current_date,'ROLLBACK TEST'); raise exception 'Unexpected success'; exception when insufficient_privilege then insert into admin_test_results values('unauthorized_fee',true); end;
- begin perform public.admin_set_role(current_setting('dorneda.test_admin')::uuid,'viewer'); raise exception 'Unexpected success'; exception when insufficient_privilege then insert into admin_test_results values('unauthorized_role',true); end;
+ begin perform public.admin_add_note(current_setting('dorneda.test_player')::uuid,'ROLLBACK TEST'); raise exception 'Unexpected success'; exception when insufficient_privilege then insert into pg_temp.admin_test_results values('unauthorized_note',true); end;
+ begin perform public.admin_add_fee(current_setting('dorneda.test_player')::uuid,1,current_date,'ROLLBACK TEST'); raise exception 'Unexpected success'; exception when insufficient_privilege then insert into pg_temp.admin_test_results values('unauthorized_fee',true); end;
+ begin perform public.admin_set_role(current_setting('dorneda.test_admin')::uuid,'viewer'); raise exception 'Unexpected success'; exception when insufficient_privilege then insert into pg_temp.admin_test_results values('unauthorized_role',true); end;
 end $test$;
 select set_config('request.jwt.claim.sub',current_setting('dorneda.test_admin'),true);
 select set_config('request.jwt.claims',json_build_object('sub',current_setting('dorneda.test_admin'),'role','authenticated')::text,true);
@@ -52,12 +52,12 @@ begin
  if not public.is_dorneda_admin() then raise exception 'Admin fixture invalid'; end if;
  n:=public.admin_add_note(p,'ROLLBACK TEST');
  f:=public.admin_add_fee(p,1,current_date,'ROLLBACK TEST');
- insert into admin_test_results values('admin_note',exists(select 1 from public.player_notes where id=n and player_id=p)),('admin_fee',exists(select 1 from public.player_fees where id=f and amount=1));
- begin perform public.admin_set_role(auth.uid(),'viewer'); raise exception 'Unexpected success'; exception when raise_exception then if sqlerrm<>'Cannot change own role' then raise; end if; insert into admin_test_results values('self_role_blocked',true); end;
- begin perform public.admin_add_fee(p,-1,null,null); raise exception 'Unexpected success'; exception when raise_exception then if sqlerrm<>'Invalid fee' then raise; end if; insert into admin_test_results values('negative_fee_blocked',true); end;
- begin perform public.admin_add_note(p,''); raise exception 'Unexpected success'; exception when raise_exception then if sqlerrm<>'Invalid note' then raise; end if; insert into admin_test_results values('empty_note_blocked',true); end;
+ insert into pg_temp.admin_test_results values('admin_note',exists(select 1 from public.player_notes where id=n and player_id=p)),('admin_fee',exists(select 1 from public.player_fees where id=f and amount=1));
+ begin perform public.admin_set_role(auth.uid(),'viewer'); raise exception 'Unexpected success'; exception when raise_exception then if sqlerrm<>'Cannot change own role' then raise; end if; insert into pg_temp.admin_test_results values('self_role_blocked',true); end;
+ begin perform public.admin_add_fee(p,-1,null,null); raise exception 'Unexpected success'; exception when raise_exception then if sqlerrm<>'Invalid fee' then raise; end if; insert into pg_temp.admin_test_results values('negative_fee_blocked',true); end;
+ begin perform public.admin_add_note(p,''); raise exception 'Unexpected success'; exception when raise_exception then if sqlerrm<>'Invalid note' then raise; end if; insert into pg_temp.admin_test_results values('empty_note_blocked',true); end;
 end $test$;
 reset role;
-insert into admin_test_results values('anon_rpc_blocked',not has_function_privilege('anon','public.admin_add_note(uuid,text)','EXECUTE') and not has_function_privilege('anon','public.admin_add_fee(uuid,numeric,date,text)','EXECUTE') and not has_function_privilege('anon','public.admin_set_role(uuid,text)','EXECUTE'));
-select * from admin_test_results order by test;
+insert into pg_temp.admin_test_results values('anon_rpc_blocked',not has_function_privilege('anon','public.admin_add_note(uuid,text)','EXECUTE') and not has_function_privilege('anon','public.admin_add_fee(uuid,numeric,date,text)','EXECUTE') and not has_function_privilege('anon','public.admin_set_role(uuid,text)','EXECUTE'));
+select * from pg_temp.admin_test_results order by test;
 rollback;
