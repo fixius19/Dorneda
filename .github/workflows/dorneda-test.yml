@@ -86,3 +86,25 @@ jobs:
       - name: Check JavaScript extractor syntax
         run: |
           git ls-files -z 'tools/futgal/*.js' 'tools/futgal/*.mjs' 'scripts/*.js' 'scripts/*.mjs' | xargs -0 -r -n1 node --check
+
+      - name: Smoke test deployed Edge endpoints
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const base='https://vychztxbjsuimpoctlxi.supabase.co/functions/v1/';
+          const key='sb_publishable_5xV3s-ef3LrkKrjScXxCSQ_pv-rh9Sg';
+          async function check(name,method,status,body,origin){
+            const headers={apikey:key,'Content-Type':'application/json'};
+            if(origin)headers.Origin=origin;
+            const r=await fetch(base+name,{method,headers,body,signal:AbortSignal.timeout(20000)});
+            assert.equal(r.status,status,name+' '+method);
+            console.log(name,method,status,'PASS');
+          }
+          for(const name of ['username-login','admin-accounts']){
+            await check(name,'GET',405);
+            await check(name,'OPTIONS',403,undefined,'https://invalid.example');
+          }
+          await check('username-login','POST',400,'{');
+          await check('username-login','POST',400,JSON.stringify({x:'a'.repeat(9000)}));
+          await check('admin-accounts','POST',401,'{}');
+          JS
