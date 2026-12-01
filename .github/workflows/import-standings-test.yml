@@ -1,11 +1,7 @@
 name: Dorneda v2 - Clasificacion oficial
 on:
-  push:
-    branches: [dorneda-v2]
-    paths:
-      - scripts/import-standings.mjs
-      - .github/workflows/import-standings-test.yml
-      - clasificacion-oficial.json
+  workflow_dispatch:
+
 permissions:
   contents: read
 concurrency:
@@ -13,6 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   standings:
+    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2' && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
