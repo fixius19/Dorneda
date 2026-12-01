@@ -1,10 +1,7 @@
 name: Dorneda v2 - Importar actas
 on:
-  push:
-    branches: [dorneda-v2]
-    paths:
-      - scripts/import-reports.mjs
-      - .github/workflows/import-reports-test.yml
+  workflow_dispatch:
+
 permissions:
   contents: read
 concurrency:
@@ -12,6 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   reports:
+    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2' && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
