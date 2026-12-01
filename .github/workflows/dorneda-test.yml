@@ -62,3 +62,27 @@ jobs:
           path: tools/futgal/package-lock.json
           if-no-files-found: error
           retention-days: 7
+
+  security-regression:
+    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/test/dorneda-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22'
+      - name: Check tracked application source for obvious embedded secrets
+        run: |
+          if git grep -IlE 'sb_secret_[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|-----BEGIN ([A-Z]+ )?PRIVATE KEY-----' -- web/src supabase/functions scripts tools/futgal; then
+            echo '::error::Potential embedded credential in listed files'
+            exit 1
+          else
+            code=$?
+            test "$code" -eq 1
+          fi
+      - name: Check JavaScript extractor syntax
+        run: |
+          git ls-files -z 'tools/futgal/*.js' 'tools/futgal/*.mjs' 'scripts/*.js' 'scripts/*.mjs' | xargs -0 -r -n1 node --check
