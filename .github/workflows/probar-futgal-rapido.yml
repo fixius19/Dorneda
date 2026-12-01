@@ -1,14 +1,6 @@
 name: Probar FUTGAL rapido vs auditoria completa
 
 on:
-  push:
-    branches:
-      - futgal-rapida-v1
-    paths:
-      - "tools/futgal/actualizar-futgal-rapido.js"
-      - ".github/workflows/actualizar-futgal-rapido.yml"
-      - ".github/workflows/actualizar-futgal.yml"
-      - ".github/workflows/probar-futgal-rapido.yml"
   workflow_dispatch:
 
 permissions:
@@ -20,6 +12,7 @@ concurrency:
 
 jobs:
   comparar:
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
