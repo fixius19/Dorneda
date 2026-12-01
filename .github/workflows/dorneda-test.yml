@@ -1,0 +1,23 @@
+name: Dorneda isolated test build
+on:
+  push:
+    branches: ['test/dorneda-v2']
+    paths: ['web/**', '.github/workflows/dorneda-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/test/dorneda-v2'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+        working-directory: web
+      - run: npm run build
+        working-directory: web
