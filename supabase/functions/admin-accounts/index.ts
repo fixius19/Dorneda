@@ -1,5 +1,24 @@
 import {createClient} from "npm:@supabase/supabase-js@2.89.0";
 const baseHeaders={"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Cache-Control":"no-store"};
+async function readBoundedJson(req:Request){
+ const reader=req.body?.getReader();
+ if(!reader)throw new Error("Missing body");
+ const decoder=new TextDecoder("utf-8",{fatal:true});
+ let bytes=0,raw="";
+ try{
+  while(true){
+   const {done,value}=await reader.read();
+   if(done)break;
+   bytes+=value.byteLength;
+   if(bytes>8192){void reader.cancel().catch(()=>{});throw new Error("Body too large");}
+   raw+=decoder.decode(value,{stream:true});
+  }
+  raw+=decoder.decode();
+  const body=JSON.parse(raw);
+  if(!body||typeof body!=="object"||Array.isArray(body))throw new Error("Invalid body");
+  return body;
+ }finally{reader.releaseLock();}
+}
 Deno.serve(async req=>{
  const origin=req.headers.get("Origin");
  const allowed=(Deno.env.get("DORNEDA_ALLOWED_ORIGINS")||"").split(",").map(s=>s.trim()).filter(Boolean);
@@ -18,8 +37,7 @@ Deno.serve(async req=>{
  if(identity.error||!identity.data.user)return reply(401,{error:"Acceso no autorizado"});
  const check=await caller.rpc("is_dorneda_admin");
  if(check.error||check.data!==true)return reply(403,{error:"Acceso no autorizado"});
- const raw=await req.text();if(raw.length>8192)return reply(400,{error:"Solicitud inválida"});
- const b=JSON.parse(raw);
+ const b=await readBoundedJson(req);
  if(b.action==="delete"){
  if(typeof b.user_id!=="string"||!(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).test(b.user_id)||b.user_id===identity.data.user.id)return reply(400,{error:"Cuenta no válida"});
  const prepared=await caller.rpc("admin_prepare_account_deletion",{p_user:b.user_id});
@@ -30,7 +48,7 @@ Deno.serve(async req=>{
  return reply(200,{deleted:true});
  }
  if(b.action==="revoke"){
- if(typeof b.user_id!=="string"||!(/^[0-9a-f-]{36}$/i).test(b.user_id)||b.user_id===identity.data.user.id)return reply(400,{error:"Cuenta no válida"});
+ if(typeof b.user_id!=="string"||!(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).test(b.user_id)||b.user_id===identity.data.user.id)return reply(400,{error:"Cuenta no válida"});
  const result=await caller.rpc("admin_revoke_account",{p_user:b.user_id});
  return result.error?reply(409,{error:"No se pudo retirar el acceso"}):reply(200,{revoked:true});
  }
