@@ -3,16 +3,6 @@ run-name: ${{ github.event_name == 'schedule' && 'FUTGAL súper rápida · autom
 
 on:
   workflow_dispatch:
-    inputs:
-      request_id:
-        description: "Identificador de la solicitud web"
-        required: false
-        type: string
-  schedule:
-    - cron: '0 15-23 * * 6'
-      timezone: 'Europe/Madrid'
-    - cron: '0 9-16 * * 0'
-      timezone: 'Europe/Madrid'
 
 permissions:
   contents: write
@@ -23,6 +13,7 @@ concurrency:
 
 jobs:
   actualizar:
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
