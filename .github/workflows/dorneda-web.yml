@@ -1,0 +1,46 @@
+name: Dorneda web build and preview
+on:
+  push:
+    branches: [dorneda-v2]
+    paths: ['web/**', '.github/workflows/dorneda-web.yml']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish web preview to GitHub Pages
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: dorneda-web
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - uses: actions/upload-pages-artifact@v3
+        if: inputs.publish
+        with:
+          path: web/dist
+  deploy:
+    if: inputs.publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
