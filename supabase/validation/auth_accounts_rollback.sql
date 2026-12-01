@@ -130,5 +130,20 @@ begin
  if has_function_privilege('anon','public.admin_prepare_account_deletion(uuid)','EXECUTE') then raise exception 'Deletion RPC exposed'; end if;
  if has_table_privilege('authenticated','public.dorneda_account_deletions','SELECT') then raise exception 'Deletion records exposed'; end if;
 end $delete_test$;
+do $restore_test$
+declare a uuid; outsider uuid:=gen_random_uuid(); role_name text;
+begin
+ select user_id into a from public.user_roles where role='admin' limit 1;
+ if a is null then raise exception 'Administrator required'; end if;
+ if has_function_privilege('anon','public.admin_restore_account(uuid,text)','EXECUTE') then raise exception 'Restore exposed'; end if;
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ perform set_config('request.jwt.claims',json_build_object('sub',a,'role','authenticated')::text,true);
+ foreach role_name in array array['staff','viewer'] loop
+ update public.user_roles set role=role_name where user_id=a;
+ begin perform public.admin_restore_account(outsider,'viewer'); raise exception 'Unauthorized restore allowed'; exception when insufficient_privilege then null; end;
+ end loop;
+ update public.user_roles set role='admin' where user_id=a;
+ begin perform public.admin_restore_account(a,'viewer'); raise exception 'Duplicate role allowed'; exception when unique_violation then null; end;
+end $restore_test$;
 select 'Authentication migration checks passed' as validation,true as passed;
 rollback;
