@@ -1,17 +1,7 @@
 name: Dorneda v2 - Importar Supabase
 on:
-  push:
-    branches: [dorneda-v2]
-    paths:
-      - scripts/import-supabase.mjs
-      - .github/workflows/import-supabase-test.yml
-      - competicion.json
   workflow_dispatch:
-    inputs:
-      apply:
-        description: Guardar datos en Supabase de pruebas
-        type: boolean
-        default: false
+
 permissions:
   contents: read
 concurrency:
@@ -19,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   import:
-    if: github.ref == 'refs/heads/dorneda-v2'
+    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2' && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -28,8 +18,7 @@ jobs:
         with:
           node-version: '22'
       - run: node scripts/import-supabase.mjs
-      - if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.apply)
-        run: node scripts/import-supabase.mjs --apply
+      - run: node scripts/import-supabase.mjs --apply
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
