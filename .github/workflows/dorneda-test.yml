@@ -2,7 +2,7 @@ name: Dorneda isolated test build
 on:
   push:
     branches: ['test/dorneda-v2']
-    paths: ['web/**', 'supabase/functions/**', 'supabase/validation/edge-body.test.mjs', '.github/workflows/dorneda-test.yml']
+    paths: ['web/**', 'tools/futgal/**', 'scripts/import-snapshot.mjs', '.github/workflows/futgal-v2-sync.yml', 'supabase/functions/**', 'supabase/validation/edge-body.test.mjs', '.github/workflows/dorneda-test.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -34,5 +34,32 @@ jobs:
         with:
           name: dorneda-test-web
           path: web/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  sync-validation:
+    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/test/dorneda-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22'
+      - name: Resolve extractor lockfile
+        working-directory: tools/futgal
+        run: |
+          if [ ! -f package-lock.json ]; then npm install --package-lock-only --ignore-scripts --no-audit --no-fund; fi
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=high
+      - name: Validate snapshot without writes
+        run: node scripts/import-snapshot.mjs
+      - name: Save validated extractor lockfile
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: futgal-lockfile
+          path: tools/futgal/package-lock.json
           if-no-files-found: error
           retention-days: 7
