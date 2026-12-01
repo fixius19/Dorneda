@@ -1,0 +1,36 @@
+import {createClient} from "npm:@supabase/supabase-js@2.89.0";
+const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Cache-Control":"no-store"};
+const reply=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers});
+Deno.serve(async req=>{
+ if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
+ if(req.method!=="POST")return reply(405,{error:"Método no permitido"});
+ try{
+ const token=req.headers.get("Authorization");
+ if(!token?.startsWith("Bearer "))return reply(401,{error:"Acceso no autorizado"});
+ const url=Deno.env.get("SUPABASE_URL")!,anon=Deno.env.get("SUPABASE_ANON_KEY")!,secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+ const auth={persistSession:false,autoRefreshToken:false,detectSessionInUrl:false};
+ const caller=createClient(url,anon,{auth,global:{headers:{Authorization:token}}});
+ const identity=await caller.auth.getUser(token.slice(7));
+ if(identity.error||!identity.data.user)return reply(401,{error:"Acceso no autorizado"});
+ const check=await caller.rpc("is_dorneda_admin");
+ if(check.error||check.data!==true)return reply(403,{error:"Acceso no autorizado"});
+ const raw=await req.text();if(raw.length>8192)return reply(400,{error:"Solicitud inválida"});
+ const b=JSON.parse(raw);
+ if(b.action==="revoke"){
+ if(typeof b.user_id!=="string"||!(/^[0-9a-f-]{36}$/i).test(b.user_id)||b.user_id===identity.data.user.id)return reply(400,{error:"Cuenta no válida"});
+ const result=await caller.rpc("admin_revoke_account",{p_user:b.user_id});
+ return result.error?reply(409,{error:"No se pudo retirar el acceso"}):reply(200,{revoked:true});
+ }
+ if(b.action!=="create"||typeof b.email!=="string"||b.email.length>254||!b.email.includes("@")||typeof b.name!=="string"||b.name.trim().length<1||b.name.trim().length>120||typeof b.password!=="string"||b.password.length<6||b.password.length>1024||!["staff","viewer"].includes(b.role))return reply(400,{error:"Datos no válidos"});
+ const service=createClient(url,secret,{auth});
+ const created=await service.auth.admin.createUser({email:b.email.trim(),password:b.password,email_confirm:false});
+ if(created.error||!created.data.user)return reply(409,{error:"No se pudo crear la cuenta"});
+ const id=created.data.user.id;
+ const registered=await caller.rpc("admin_register_account",{p_user:id,p_name:b.name,p_role:b.role});
+ if(registered.error){
+ // Do not delete on ambiguous RPC outcome; report for manual reconciliation.
+ return reply(409,{error:"Alta incompleta. Requiere revisión administrativa",account_id:id});
+ }
+ return reply(201,{created:true,user_id:id});
+ }catch{return reply(400,{error:"No se pudo procesar la operación"});}
+});
