@@ -1,5 +1,14 @@
 name: FUTGAL v2 isolated synchronization
 on:
+  schedule:
+    - cron: '0 8,14,20 * * 1'
+      timezone: Europe/Madrid
+    - cron: '0 9 * * 2-5'
+      timezone: Europe/Madrid
+    - cron: '0 12-22/2 * * 6'
+      timezone: Europe/Madrid
+    - cron: '0 10-22/2 * * 0'
+      timezone: Europe/Madrid
   workflow_dispatch:
     inputs:
       apply:
@@ -15,7 +24,7 @@ jobs:
   sync:
     if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -24,13 +33,13 @@ jobs:
       - name: Validate snapshot
         run: node scripts/import-snapshot.mjs
       - name: Install extractor dependencies
-        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         working-directory: tools/futgal
         run: |
           npm install --ignore-scripts
           npx playwright install --with-deps chromium
       - name: Restore private checkpoint
-        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         working-directory: tools/futgal
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -38,43 +47,45 @@ jobs:
         run: node private-checkpoint.mjs restore
       - name: Extract current official reports
         id: extract
-        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         working-directory: tools/futgal
-        run: node actualizar-futgal.js
+        run: node actualizar-futgal.js > "$RUNNER_TEMP/futgal-extract.log" 2>&1
       - name: Save private checkpoint
-        if: always() && inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && steps.extract.outcome != 'skipped' && steps.extract.outcome != 'cancelled'
+        if: always() && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && steps.extract.outcome != 'skipped' && steps.extract.outcome != 'cancelled'
         working-directory: tools/futgal
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: node private-checkpoint.mjs save
       - name: Extract current official standings
-        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         working-directory: tools/futgal
         run: |
           for attempt in 1 2 3; do
-            if node actualizar-clasificacion-oficial.js; then exit 0; fi
-            sleep $((attempt * 2))
+            if node actualizar-clasificacion-oficial.js > "$RUNNER_TEMP/futgal-standings.log" 2>&1; then exit 0; fi
+            sleep 10
           done
           exit 1
       - name: Stage validated league snapshot
-        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         run: |
           cp tools/futgal/competicion.json competicion.json
           cp tools/futgal/clasificacion-oficial.json clasificacion-oficial.json
           node scripts/import-snapshot.mjs
       - name: Import validated snapshot
-        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: node scripts/import-snapshot.mjs --apply
       - name: Refresh verified player statistics
-        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-        run: node tools/futgal/sync-player-stats.js --auto --apply
+        run: |
+          node tools/futgal/sync-player-stats.js --auto --apply
+          node tools/futgal/sync-player-stats.js --auto --apply
       - name: Reject unapproved writes
-        if: inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED != 'true'
+        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED != 'true'
         run: exit 1
