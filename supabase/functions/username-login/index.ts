@@ -11,6 +11,9 @@ Deno.serve(async req=>{
  const url=Deno.env.get("SUPABASE_URL")!,secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,anon=Deno.env.get("SUPABASE_ANON_KEY")!;
  const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
  const service=createClient(url,secret,options);
+ const limit=await service.rpc("consume_dorneda_login_attempt",{p_username:username.trim().toLowerCase()});
+ if(limit.error)return reply(503,{error:"Acceso temporalmente no disponible"});
+ if(limit.data!==true)return reply(429,{error:"Demasiados intentos. Inténtalo más tarde."});
  const lookup=await service.rpc("resolve_dorneda_login",{p_username:username});
  if(lookup.error)return reply(503,{error:"Acceso temporalmente no disponible"});
  const auth=createClient(url,anon,options);
