@@ -3,19 +3,6 @@ run-name: ${{ github.event_name == 'workflow_run' && format('Auditoría FUTGAL �
 
 on:
   workflow_dispatch:
-    inputs:
-      request_id:
-        description: "Identificador de la solicitud web"
-        required: false
-        type: string
-  schedule:
-    - cron: '59 23 * * 0'
-      timezone: 'Europe/Madrid'
-  workflow_run:
-    workflows:
-      - "Actualizar FUTGAL rápido"
-    types:
-      - completed
 
 permissions:
   contents: write
@@ -26,15 +13,7 @@ concurrency:
 
 jobs:
   actualizar:
-    if: >-
-      ${{
-        github.event_name != 'workflow_run' ||
-        (
-          github.event.workflow_run.head_branch == 'main' &&
-          github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.event == 'workflow_dispatch'
-        )
-      }}
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     env:
