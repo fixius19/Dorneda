@@ -16,6 +16,15 @@ Deno.serve(async req=>{
  if(check.error||check.data!==true)return reply(403,{error:"Acceso no autorizado"});
  const raw=await req.text();if(raw.length>8192)return reply(400,{error:"Solicitud inválida"});
  const b=JSON.parse(raw);
+ if(b.action==="delete"){
+ if(typeof b.user_id!=="string"||!(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).test(b.user_id)||b.user_id===identity.data.user.id)return reply(400,{error:"Cuenta no válida"});
+ const prepared=await caller.rpc("admin_prepare_account_deletion",{p_user:b.user_id});
+ if(prepared.error)return reply(409,{error:"No se autorizó la eliminación"});
+ const service=createClient(url,secret,{auth});
+ const removed=await service.auth.admin.deleteUser(b.user_id);
+ if(removed.error)return reply(409,{error:"Acceso retirado; eliminación pendiente de revisión",account_id:b.user_id});
+ return reply(200,{deleted:true});
+ }
  if(b.action==="revoke"){
  if(typeof b.user_id!=="string"||!(/^[0-9a-f-]{36}$/i).test(b.user_id)||b.user_id===identity.data.user.id)return reply(400,{error:"Cuenta no válida"});
  const result=await caller.rpc("admin_revoke_account",{p_user:b.user_id});
