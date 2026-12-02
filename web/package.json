@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build"
+    "build": "node scripts/pwa-icons.mjs && vite build"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.89.0",
