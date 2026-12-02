@@ -32,8 +32,18 @@ jobs:
                 const page=await browser.newPage();
                 const url='https://www.futgal.es/pnfg/NPcd/NFG_CmpJornada?cod_primaria=1000120&CodCompeticion='+competition+'&CodGrupo='+group+'&CodTemporada=22&cod_agrupacion=1&Sch_Codigo_Delegacion=1&Sch_Tipo_Juego=1';
                 try{
-                  const response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
-                  await page.waitForFunction(()=>document.body?.innerText.includes('VETERANOS COPA'),{},{timeout:25000});
+                  let response,ready=false;
+                  for(let attempt=1;attempt<=3;attempt++){
+                    try{
+                      response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
+                      await page.waitForFunction(()=>document.body?.innerText.includes('VETERANOS COPA'),null,{timeout:30000});
+                      ready=true;break;
+                    }catch(e){
+                      console.log(JSON.stringify({label,attempt,http:response?.status(),title:await page.title().catch(()=>''),bodyLength:await page.locator('body').innerText().then(t=>t.length).catch(()=>0),error:e.message}));
+                      if(attempt<3)await page.waitForTimeout(5000*attempt);
+                    }
+                  }
+                  if(!ready)throw new Error('Official competition unavailable after three attempts');
                   await page.locator('select[name="jornada"]').selectOption(String(round),{force:true,timeout:10000});
                   await page.waitForTimeout(4000);
                   const fixtures=await page.evaluate(()=>[...document.querySelectorAll('tr')].filter(tr=>tr.cells.length===3&&tr.cells[0].querySelector('a[href*="Codigo_Equipo"]')&&tr.cells[2].querySelector('a[href*="Codigo_Equipo"]')).map(tr=>{
