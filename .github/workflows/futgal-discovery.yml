@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [dorneda-v2]
-    paths: ['.github/workflows/futgal-discovery.yml', 'tools/futgal/cup-reports.js']
+    paths: ['.github/workflows/futgal-discovery.yml', 'tools/futgal/cup-reports.js', 'tools/futgal/cup-snapshot.js']
 permissions:
   contents: read
 jobs:
@@ -27,6 +27,7 @@ jobs:
           const {chromium}=require('playwright');
           (async()=>{
             const browser=await chromium.launch({headless:true});
+            const allFixtures=[],allReports=new Map();
             try{
               for(const [label,competition,group,round] of [['Copa R1','26991557','26991558',1],['Copa R2','26991557','26991558',2],['Copa R3','26991557','26991558',3],['Copa R4','26991557','26991558',4],['Copa R5','26991557','26991558',5],['Copa R6','26991557','26991558',6]]){
                 const page=await browser.newPage();
@@ -63,6 +64,7 @@ jobs:
                   }));
                   if(round<=3 && fixtures.length===0) throw new Error('No fixture rows extracted');
                   console.log(JSON.stringify({round,count:fixtures.length,completeScores:fixtures.filter(f=>f.scores.length===2&&f.scores.every(Number.isInteger)).length,fixtures}));
+                  allFixtures.push(...fixtures.map(f=>({...f,round})));
                   for(const f of fixtures.filter(f=>f.report)){
                     const u=new URL(f.report);
                     if(u.origin!=='https://www.futgal.es'||u.pathname!=='/pnfg/NPcd/NFG_CmpPartido'||!/^\d+$/.test(u.searchParams.get('CodActa')||''))throw new Error('Invalid report URL');
@@ -82,12 +84,22 @@ jobs:
                       if(!scoreMatches)console.error(JSON.stringify({scoreMismatch:u.searchParams.get('CodActa'),calendar:f.scores,report:acta.resultado}));
                       if(!identity||!validation.correcto||!scoreMatches)process.exitCode=1;
                       if(res?.status()!==200)process.exitCode=1;
+                      if(identity&&validation.correcto&&scoreMatches&&res?.status()===200)allReports.set(u.searchParams.get('CodActa'),acta);
                     }finally{await p.close()}
                   }
                   const data=await page.evaluate(()=>({title:document.title,backgrounds:[...document.querySelectorAll('[style]')].map(e=>({style:e.getAttribute('style'),title:e.title})).filter(e=>/url\(/i.test(e.style)).slice(0,100),text:document.body.innerText.slice(0,12000),selects:[...document.querySelectorAll('select')].map(s=>({name:s.name,options:[...s.options].map(o=>({value:o.value,text:o.text}))})),images:[...document.images].map(i=>({alt:i.alt,src:i.src})),links:[...document.querySelectorAll('a[href]')].map(a=>({text:a.innerText.trim(),href:a.href})).filter(a=>/CodTemporada|CodCompeticion|CodGrupo/i.test(a.href)).slice(0,80)}));
                   if(response?.status()!==200 || !data.text.includes('VETERANOS COPA') || new URL(page.url()).searchParams.get('CodJornada')!==String(round)) throw new Error('Invalid official page');
                   console.log(JSON.stringify({label,status:response?.status(),url:page.url(),...data}));
                 }catch(e){console.error(label,e.message);process.exitCode=1}finally{await page.close()}
+              }
+              if(!process.exitCode){
+                const {buildCupSnapshot}=require('./cup-snapshot.js');
+                const {createHash}=require('node:crypto');
+                const league=require('./competicion.json');
+                const leagueTeams=league.equipos.map(name=>({name,id:name.trim().normalize('NFC').toUpperCase()==='XUVENTUDE DORNEDA'?'3990553':'league-'+createHash('sha256').update(name.trim().normalize('NFC').toUpperCase()).digest('hex').slice(0,24)}));
+                const snapshot=buildCupSnapshot(allFixtures,allReports,leagueTeams,new Date().toISOString());
+                if(snapshot.matches.length!==allFixtures.length||snapshot.reports.length!==allReports.size||!snapshot.teams.some(t=>t.id==='3990553'))throw Error('Invalid cup snapshot totals');
+                console.log(JSON.stringify({cupSnapshot:true,teams:snapshot.teams.length,matches:snapshot.matches.length,reports:snapshot.reports.length,reusedTeams:snapshot.teams.filter(t=>leagueTeams.some(l=>l.id===t.id)).length,dryRun:true}));
               }
             }finally{await browser.close()}
           })().catch(e=>{console.error(e.message);process.exitCode=1});
