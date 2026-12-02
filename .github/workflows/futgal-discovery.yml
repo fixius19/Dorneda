@@ -36,14 +36,15 @@ jobs:
                   await page.waitForFunction(()=>document.body?.innerText.includes('VETERANOS COPA'),{},{timeout:25000});
                   await page.locator('select[name="jornada"]').selectOption(String(round),{force:true,timeout:10000});
                   await page.waitForTimeout(4000);
-                  const fixtures=await page.evaluate(()=>[...document.querySelectorAll('tr')].filter(tr=>tr.querySelector('.escudo_widgetL')&&tr.querySelector('.escudo_widgetV')).map(tr=>{
+                  const fixtures=await page.evaluate(()=>[...document.querySelectorAll('tr')].filter(tr=>tr.cells.length===3&&tr.cells[0].querySelector('a[href*="Codigo_Equipo"]')&&tr.cells[2].querySelector('a[href*="Codigo_Equipo"]')).map(tr=>{
                     const cells=tr.cells;
                     const team=cell=>{const a=cell.querySelector('a[href*="Codigo_Equipo"]');return {id:a?new URL(a.href).searchParams.get('Codigo_Equipo'):null,name:a?.textContent.trim(),crest:cell.querySelector('img')?.src||null,qualified:cell.textContent.includes('(Clasificado)')}};
                     const digit=e=>{const hidden=e.querySelector('span[style*="display:none"]');if(hidden&&/^\\d+$/.test(hidden.textContent.trim()))return Number(hidden.textContent.trim());const raw=e.innerText.trim().replace(/-$/,'').trim();return /^\\d+$/.test(raw)?Number(raw):null};
                     const scores=[...cells[1].querySelectorAll('.wid2_resultado_cerrada')].map(digit);
                     return {home:team(cells[0]),away:team(cells[2]),scores,dateTime:[...cells[1].querySelectorAll('.horario')].map(e=>e.innerText.trim()),report:cells[1].querySelector('a[href*="CodActa"]')?.href||null,status:cells[1].innerText.trim(),venue:tr.nextElementSibling?.querySelector('a[href*="Codigo_Campo"]')?.textContent.trim()||null};
                   }));
-                  console.log(JSON.stringify({round,fixtures}));
+                  if(round<=3 && fixtures.length===0) throw new Error('No fixture rows extracted');
+                  console.log(JSON.stringify({round,count:fixtures.length,fixtures}));
                   const data=await page.evaluate(()=>({title:document.title,backgrounds:[...document.querySelectorAll('[style]')].map(e=>({style:e.getAttribute('style'),title:e.title})).filter(e=>/url\(/i.test(e.style)).slice(0,100),text:document.body.innerText.slice(0,12000),selects:[...document.querySelectorAll('select')].map(s=>({name:s.name,options:[...s.options].map(o=>({value:o.value,text:o.text}))})),images:[...document.images].map(i=>({alt:i.alt,src:i.src})),links:[...document.querySelectorAll('a[href]')].map(a=>({text:a.innerText.trim(),href:a.href})).filter(a=>/CodTemporada|CodCompeticion|CodGrupo/i.test(a.href)).slice(0,80)}));
                   if(response?.status()!==200 || !data.text.includes('VETERANOS COPA') || new URL(page.url()).searchParams.get('CodJornada')!==String(round)) throw new Error('Invalid official page');
                   console.log(JSON.stringify({label,status:response?.status(),url:page.url(),...data}));
