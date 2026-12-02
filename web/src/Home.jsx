@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 const own='3990553';
-export function TeamLabel({teams,id}){const t=teams.find(t=>t.id===id);return <span className="team-label">{t?.crest_url?<img src={t.crest_url} alt="" loading="lazy" onError={e=>e.currentTarget.hidden=true}/>:<span aria-hidden="true">⚽</span>}{t?.name||id}</span>}
+export function TeamLabel({teams,id}){const t=teams.find(t=>String(t.id)===String(id));const src=String(id)===own?import.meta.env.BASE_URL+'icon-192.png':t?.crest_url;return <span className="team-label"><TeamCrest key={src||id} src={src}/>{t?.name||id}</span>}
+function TeamCrest({src}){const [failed,F]=useState(false);return src&&!failed?<img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>F(true)}/>:<span className="crest-fallback" aria-hidden="true">⚽</span>}
 const day=m=>{const s=m.source_date||'';return /^\d{2}-\d{2}-\d{4}$/.test(s)?s.split('-').reverse().join('-'): /^\d{4}-\d{2}-\d{2}$/.test(s)?s:m.kickoff?new Date(m.kickoff).toLocaleDateString('sv-SE',{timeZone:'Europe/Madrid'}):''};
 const time=m=>m.source_time||(m.kickoff?new Date(m.kickoff).toLocaleTimeString('es-ES',{timeZone:'Europe/Madrid',hour:'2-digit',minute:'2-digit'}):'');
 const done=m=>m.home_score!=null&&m.away_score!=null;
