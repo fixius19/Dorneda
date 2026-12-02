@@ -34,7 +34,7 @@ jobs:
                 try{
                   const response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
                   await page.waitForFunction(()=>document.body?.innerText.includes('VETERANOS COPA'),{},{timeout:25000});
-                  await page.locator('select[name="jornada"]').selectOption(String(round));
+                  await page.locator('select[name="jornada"]').selectOption(String(round),{force:true,timeout:10000});
                   await page.waitForTimeout(4000);
                   const data=await page.evaluate(()=>({title:document.title,backgrounds:[...document.querySelectorAll('[style]')].map(e=>({style:e.getAttribute('style'),title:e.title})).filter(e=>/url\(/i.test(e.style)).slice(0,100),text:document.body.innerText.slice(0,12000),selects:[...document.querySelectorAll('select')].map(s=>({name:s.name,options:[...s.options].map(o=>({value:o.value,text:o.text}))})),images:[...document.images].map(i=>({alt:i.alt,src:i.src})),links:[...document.querySelectorAll('a[href]')].map(a=>({text:a.innerText.trim(),href:a.href})).filter(a=>/CodTemporada|CodCompeticion|CodGrupo/i.test(a.href)).slice(0,80)}));
                   if(response?.status()!==200 || !data.text.includes('VETERANOS COPA')) throw new Error('Invalid official page');
