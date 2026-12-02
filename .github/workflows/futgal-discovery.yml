@@ -77,7 +77,10 @@ jobs:
                       const identity=acta.temporada==='2026-2027'&&norm(acta.local)===norm(f.home.name)&&norm(acta.visitante)===norm(f.away.name)&&acta.fecha===f.dateTime[0];
                       if(!identity)console.log(JSON.stringify({identityMismatch:u.searchParams.get('CodActa'),expected:{season:'2026-2027',home:f.home.name,away:f.away.name,date:f.dateTime[0]},actual:{season:acta.temporada,home:acta.local,away:acta.visitante,date:acta.fecha}}));
                       console.log(JSON.stringify({reportId:u.searchParams.get('CodActa'),http:res?.status(),identity,valid:validation.correcto,errors:validation.errores,result:acta.resultado,goals:acta.goles.length}));
-                      if(!identity||!validation.correcto)process.exitCode=1;
+                      const comparable=f.scores.length===2&&f.scores.every(Number.isInteger);
+                      const scoreMatches=!comparable||(acta.resultado?.local===f.scores[0]&&acta.resultado?.visitante===f.scores[1]);
+                      if(!scoreMatches)console.error(JSON.stringify({scoreMismatch:u.searchParams.get('CodActa'),calendar:f.scores,report:acta.resultado}));
+                      if(!identity||!validation.correcto||!scoreMatches)process.exitCode=1;
                       if(res?.status()!==200)process.exitCode=1;
                     }finally{await p.close()}
                   }
