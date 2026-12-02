@@ -1,3 +1,4 @@
+import {exportExcel} from './excel.js';
 import React,{useEffect,useState,lazy,Suspense} from 'react';
 import {createRoot} from 'react-dom/client';
 import {createClient} from '@supabase/supabase-js';
@@ -16,8 +17,8 @@ function downloadCalendar(m,name){
 }
 function downloadFile(body,file,type){const url=URL.createObjectURL(new Blob([body],{type}));const a=document.createElement('a');a.href=url;a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function SportsExport({games,name,competition}){
- function save(){const cell=v=>{let s=String(v??'');if(/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};const rows=[['Jornada','Fecha','Local','Visitante','Goles local','Goles visitante','Campo'],...games.map(m=>[m.round_number,m.kickoff?new Date(m.kickoff).toLocaleString('es-ES',{timeZone:'Europe/Madrid'}):'',name(m.home_team_id),name(m.away_team_id),m.home_score,m.away_score,m.venue])];downloadFile('\uFEFF'+rows.map(r=>r.map(cell).join(';')).join('\r\n'),'dorneda-'+competition+'.csv','text/csv;charset=utf-8')}
- return <button disabled={!games.length} onClick={save}>Exportar partidos a Excel (CSV)</button>
+ function save(){exportExcel('dorneda-'+competition,[{name:'Partidos',rows:[['Jornada','Fecha y hora (Madrid)','Local','Visitante','Goles local','Goles visitante','Campo'],...games.map(m=>[m.round_number,m.kickoff?new Date(m.kickoff).toLocaleString('es-ES',{timeZone:'Europe/Madrid'}):'',name(m.home_team_id),name(m.away_team_id),m.home_score,m.away_score,m.venue])]}])}
+ return <button disabled={!games.length} onClick={save}>Exportar partidos a Excel (.xlsx)</button>
 }
 function PlayerComparison({squad,stats}){
  const [first,F]=useState(''),[second,S]=useState('');
