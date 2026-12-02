@@ -28,6 +28,8 @@ jobs:
           node-version: '22'
       - run: npm install --ignore-scripts --no-audit --no-fund
         working-directory: web
+      - name: Install ImageMagick for PWA icons
+        run: sudo apt-get update && sudo apt-get install -y imagemagick
       - run: npm run build
         working-directory: web
       - uses: actions/upload-pages-artifact@v3
