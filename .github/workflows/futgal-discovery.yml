@@ -1,13 +1,22 @@
 name: Discover official FUTGAL sources
 on:
   workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Import validated cup snapshot into production'
+        type: boolean
+        default: false
   push:
     branches: [dorneda-v2]
     paths: ['.github/workflows/futgal-discovery.yml', 'tools/futgal/cup-reports.js', 'tools/futgal/cup-snapshot.js']
 permissions:
   contents: read
+concurrency:
+  group: dorneda-v2-supabase-import
+  cancel-in-progress: false
 jobs:
   discover:
+    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -22,6 +31,11 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npx playwright install --with-deps chromium
       - working-directory: tools/futgal
+        env:
+          CUP_APPLY: ${{ github.event_name == 'workflow_dispatch' && inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true' }}
+          CUP_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.apply }}
+          SUPABASE_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && secrets.SUPABASE_URL || '' }}
+          SUPABASE_SECRET_KEY: ${{ github.event_name == 'workflow_dispatch' && inputs.apply && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && secrets.SUPABASE_SECRET_KEY || '' }}
         run: |
           node <<'JS'
           const {chromium}=require('playwright');
@@ -99,7 +113,17 @@ jobs:
                 const leagueTeams=league.equipos.map(name=>({name,id:name.trim().normalize('NFC').toUpperCase()==='XUVENTUDE DORNEDA'?'3990553':'league-'+createHash('sha256').update(name.trim().normalize('NFC').toUpperCase()).digest('hex').slice(0,24)}));
                 const snapshot=buildCupSnapshot(allFixtures,allReports,leagueTeams,new Date().toISOString());
                 if(snapshot.matches.length!==allFixtures.length||snapshot.reports.length!==allReports.size||!snapshot.teams.some(t=>t.id==='3990553'))throw Error('Invalid cup snapshot totals');
-                console.log(JSON.stringify({cupSnapshot:true,teams:snapshot.teams.length,matches:snapshot.matches.length,reports:snapshot.reports.length,reusedTeams:snapshot.teams.filter(t=>leagueTeams.some(l=>l.id===t.id)).length,dryRun:true}));
+                console.log(JSON.stringify({cupSnapshot:true,teams:snapshot.teams.length,matches:snapshot.matches.length,reports:snapshot.reports.length,reusedTeams:snapshot.teams.filter(t=>leagueTeams.some(l=>l.id===t.id)).length,dryRun:process.env.CUP_APPLY!=='true'}));
+                if(process.env.CUP_REQUESTED==='true'&&process.env.CUP_APPLY!=='true')throw Error('Writes disabled');
+                if(process.env.CUP_APPLY==='true'){
+                  const url=process.env.SUPABASE_URL,key=process.env.SUPABASE_SECRET_KEY;
+                  if(url!=='https://vychztxbjsuimpoctlxi.supabase.co'||!key?.startsWith('sb_secret_'))throw Error('Invalid production target');
+                  const res=await fetch(url+'/rest/v1/rpc/import_futgal_cup',{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify({p_teams:snapshot.teams,p_matches:snapshot.matches,p_reports:snapshot.reports}),signal:AbortSignal.timeout(60000)});
+                  if(!res.ok)throw Error('Cup import HTTP '+res.status);
+                  const result=await res.json();
+                  if(result.matches!==snapshot.matches.length||result.reports!==snapshot.reports.length||result.teams!==snapshot.teams.length)throw Error('Unexpected import totals');
+                  console.log(JSON.stringify({cupImported:true,...result}));
+                }
               }
             }finally{await browser.close()}
           })().catch(e=>{console.error(e.message);process.exitCode=1});
