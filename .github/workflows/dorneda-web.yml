@@ -3,6 +3,9 @@ on:
   push:
     branches: [dorneda-v2]
     paths: ['web/**', '.github/workflows/dorneda-web.yml']
+  pull_request:
+    branches: [dorneda-v2]
+    paths: ['web/**', 'Archivos/logo_dorneda.jpg', '.github/workflows/dorneda-web.yml']
   workflow_dispatch:
     inputs:
       publish:
@@ -16,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2'
+    if: github.repository == 'fixius19/Dorneda' && (github.ref == 'refs/heads/dorneda-v2' || github.event_name == 'pull_request')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -25,14 +28,16 @@ jobs:
           node-version: '22'
       - run: npm install --ignore-scripts --no-audit --no-fund
         working-directory: web
+      - name: Install ImageMagick for PWA icons
+        run: sudo apt-get update && sudo apt-get install -y imagemagick
       - run: npm run build
         working-directory: web
       - uses: actions/upload-pages-artifact@v3
-        if: inputs.publish
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dorneda-v2' && inputs.publish
         with:
           path: web/dist
   deploy:
-    if: inputs.publish
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dorneda-v2' && inputs.publish
     needs: build
     runs-on: ubuntu-latest
     permissions:
