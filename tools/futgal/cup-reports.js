@@ -1,3 +1,5 @@
+function normaliza(s) { return (s || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('es'); }
+
 async function extraerActa(page, fase) {
   return await page.evaluate((fase) => {
     const clean = s =>
