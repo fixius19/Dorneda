@@ -30,11 +30,14 @@ jobs:
             try{
               for(const [label,competition,group,round] of [['Copa R1','26991557','26991558',1],['Copa R2','26991557','26991558',2],['Copa R3','26991557','26991558',3],['Copa R4','26991557','26991558',4],['Copa R5','26991557','26991558',5],['Copa R6','26991557','26991558',6]]){
                 const page=await browser.newPage();
-                const url='https://www.futgal.es/pnfg/NPcd/NFG_CmpJornada?cod_primaria=1000120&CodCompeticion='+competition+'&CodGrupo='+group+'&CodTemporada=22&cod_agrupacion=1&Sch_Codigo_Delegacion=1&Sch_Tipo_Juego=1&CodJornada='+round;
+                const url='https://www.futgal.es/pnfg/NPcd/NFG_CmpJornada?cod_primaria=1000120&CodCompeticion='+competition+'&CodGrupo='+group+'&CodTemporada=22&cod_agrupacion=1&Sch_Codigo_Delegacion=1&Sch_Tipo_Juego=1';
                 try{
                   const response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
-                  await page.waitForTimeout(3000);
+                  await page.waitForFunction(()=>document.body?.innerText.includes('VETERANOS COPA'),{},{timeout:25000});
+                  await page.locator('select[name="jornada"]').selectOption(String(round));
+                  await page.waitForTimeout(4000);
                   const data=await page.evaluate(()=>({title:document.title,backgrounds:[...document.querySelectorAll('[style]')].map(e=>({style:e.getAttribute('style'),title:e.title})).filter(e=>/url\(/i.test(e.style)).slice(0,100),text:document.body.innerText.slice(0,12000),selects:[...document.querySelectorAll('select')].map(s=>({name:s.name,options:[...s.options].map(o=>({value:o.value,text:o.text}))})),images:[...document.images].map(i=>({alt:i.alt,src:i.src})),links:[...document.querySelectorAll('a[href]')].map(a=>({text:a.innerText.trim(),href:a.href})).filter(a=>/CodTemporada|CodCompeticion|CodGrupo/i.test(a.href)).slice(0,80)}));
+                  if(response?.status()!==200 || !data.text.includes('VETERANOS COPA')) throw new Error('Invalid official page');
                   console.log(JSON.stringify({label,status:response?.status(),url:page.url(),...data}));
                 }catch(e){console.error(label,e.message);process.exitCode=1}finally{await page.close()}
               }
