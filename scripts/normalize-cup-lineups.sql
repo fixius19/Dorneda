@@ -1,0 +1,20 @@
+create function public.normalize_futgal_cup_lineups() returns jsonb language plpgsql security invoker set search_path='' as $$
+declare linked integer; added integer; n integer;
+begin
+perform pg_advisory_xact_lock(3990553);
+create temporary table cup_lineup_stage on commit drop as select r.match_id,x.team_id,x.starter,trim(j->>'jugador') name,j->>'futgal_id' oid,j->>'dorsal' dorsal from public.match_reports r join public.matches m on m.id=r.match_id cross join lateral (values(m.home_team_id,true,r.payload->'equipo_local'->'titulares'),(m.home_team_id,false,r.payload->'equipo_local'->'suplentes'),(m.away_team_id,true,r.payload->'equipo_visitante'->'titulares'),(m.away_team_id,false,r.payload->'equipo_visitante'->'suplentes')) x(team_id,starter,items) cross join lateral jsonb_array_elements(x.items) j where m.competition_id='2026-2027-copa1';
+if not exists(select 1 from pg_temp.cup_lineup_stage) or exists(select 1 from pg_temp.cup_lineup_stage where oid is null or oid !~ '^[0-9]+$' or nullif(name,'') is null or name is null) or exists(select 1 from pg_temp.cup_lineup_stage group by match_id,oid having count(*)>1) or exists(select 1 from pg_temp.cup_lineup_stage group by oid having count(distinct upper(name))>1) then raise exception 'Invalid cup lineups'; end if;
+create temporary table cup_identity_candidates on commit drop as select distinct p.id,c.oid from pg_temp.cup_lineup_stage c join public.squads q on q.team_id=c.team_id and q.season_id='2026-2027' join public.players p on p.id=q.player_id and upper(trim(p.name))=upper(c.name) where p.futgal_id is null;
+if exists(select 1 from pg_temp.cup_identity_candidates group by id having count(*)>1) or exists(select 1 from pg_temp.cup_identity_candidates group by oid having count(*)>1) or exists(select 1 from pg_temp.cup_identity_candidates c join public.players p on p.futgal_id=c.oid) then raise exception 'Ambiguous cup identities'; end if;
+if exists(select 1 from pg_temp.cup_identity_candidates c where not exists(select 1 from (select r.match_id,x.team_id,x.starter,trim(j->>'jugador') name,j->>'futgal_id' oid,j->>'dorsal' dorsal from public.match_reports r join public.matches m on m.id=r.match_id cross join lateral (values(m.home_team_id,true,r.payload->'equipo_local'->'titulares'),(m.home_team_id,false,r.payload->'equipo_local'->'suplentes'),(m.away_team_id,true,r.payload->'equipo_visitante'->'titulares'),(m.away_team_id,false,r.payload->'equipo_visitante'->'suplentes')) x(team_id,starter,items) cross join lateral jsonb_array_elements(x.items) j where m.competition_id='2026-2027-liga') l join public.squads q on q.team_id=l.team_id and q.season_id='2026-2027' join public.players p on p.id=q.player_id and upper(trim(p.name))=upper(l.name) where p.id=c.id and l.oid=c.oid)) then raise exception 'Unconfirmed cup identity'; end if;
+update public.players p set futgal_id=c.oid from pg_temp.cup_identity_candidates c where p.id=c.id;
+get diagnostics linked=row_count;
+insert into public.players(name,futgal_id,source_identity) select min(name),oid,'futgal:'||oid from pg_temp.cup_lineup_stage s where not exists(select 1 from public.players p where p.futgal_id=s.oid) group by oid;
+get diagnostics added=row_count;
+insert into public.squads(season_id,team_id,player_id) select distinct '2026-2027',s.team_id,p.id from pg_temp.cup_lineup_stage s join public.players p on p.futgal_id=s.oid on conflict do nothing;
+insert into public.match_lineups(match_id,player_id,team_id,starter,dorsal) select s.match_id,p.id,s.team_id,s.starter,s.dorsal from pg_temp.cup_lineup_stage s join public.players p on p.futgal_id=s.oid on conflict(match_id,player_id) do update set team_id=excluded.team_id,starter=excluded.starter,dorsal=excluded.dorsal;
+get diagnostics n=row_count;
+return jsonb_build_object('linked',linked,'added',added,'lineups',n);
+end $$;
+revoke all on function public.normalize_futgal_cup_lineups() from public,anon,authenticated;
+grant execute on function public.normalize_futgal_cup_lineups() to service_role;
