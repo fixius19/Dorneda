@@ -17,5 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install ImageMagick for PWA icons
+        run: sudo apt-get update && sudo apt-get install -y imagemagick
       - run: npm ci
       - run: npm run build
