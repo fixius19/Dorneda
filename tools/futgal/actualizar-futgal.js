@@ -3433,7 +3433,7 @@ function mapaCheckpointsCalendario(
     const ultimaJornadaConActas = Math.max(0, ...tareas.map(t => t.jornada));
     const pendientes = [];
 
-    let nextTask = 0, completedTasks = 0;
+    let nextTask = 0, completedTasks = 0, consecutiveFailures = 0;
     async function worker() {
       while (nextTask < tareas.length) {
         const n = nextTask++;
@@ -3514,10 +3514,17 @@ function mapaCheckpointsCalendario(
       }
 
       console.log('FUTGAL_PROGRESS reports '+(++completedTasks)+'/'+tareas.length+(r.ok?' ok':' retry'));
-      await new Promise(resolve => setTimeout(resolve, 900));
+      consecutiveFailures = r.ok ? 0 : consecutiveFailures + 1;
+      if (consecutiveFailures >= 2) {
+        console.log('FUTGAL_PROGRESS cooldown 60');
+        await new Promise(resolve => setTimeout(resolve, 60000));
+        consecutiveFailures = 0;
+      } else {
+        await new Promise(resolve => setTimeout(resolve, 1800));
+      }
       }
     }
-    await Promise.all([worker(), worker()]);
+    await worker();
 
     console.log('FUTGAL_PROGRESS recovery '+pendientes.length);
     // Segunda pasada: separada temporalmente de la primera.
@@ -3538,6 +3545,7 @@ function mapaCheckpointsCalendario(
       ) {
         const t =
           pendientes[i];
+        console.log('FUTGAL_PROGRESS recovering '+(i+1)+'/'+pendientes.length);
 
         // Refrescamos la sesión de FUTGAL antes de reintentar
         // una acta que había devuelto página vacía.
@@ -3856,6 +3864,7 @@ function mapaCheckpointsCalendario(
       !cacheActaReciente(cacheActas[t.url], t.jornada, ultimaJornadaConActas)
     );
     if (staleReports.length) {
+      console.log('FUTGAL_PROGRESS invalid '+staleReports.length);
       throw new Error('Snapshot rejected: ' + staleReports.length + ' stale or missing reports');
     }
 
