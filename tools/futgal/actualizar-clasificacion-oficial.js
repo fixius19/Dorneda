@@ -217,6 +217,16 @@ function detectarPts(rows,calc){
 
   try{
     await abrir(page,eqs,jornadaClasificacion);
+    if(process.env.FUTGAL_STANDINGS_DIAGNOSTIC==='1'){
+      if(!EN_CI) throw new Error('Standings diagnostic requires CI');
+      const tables=await page.evaluate(()=>[...document.querySelectorAll('table')].map(t=>({
+        headers:[...t.querySelectorAll('tr')].filter(r=>r.querySelector('th')).map(r=>[...r.cells].map(c=>c.innerText.trim().slice(0,80))),
+        rowWidths:[...t.rows].map(r=>r.cells.length),
+        rows:t.rows.length
+      })).filter(t=>t.rows>=16));
+      console.log('STANDINGS_SCHEMA '+JSON.stringify(tables));
+      return;
+    }
     const raw=await filas(page);
     const rows=[],seen=new Set();
 
