@@ -2269,7 +2269,7 @@ function cacheActaValida(entry) {
 }
 
 // Cache freshness is separate from structural validity.
-const reportSyncStarted = Date.now();
+let reportSyncStarted = Date.now();
 const reportSyncMode = process.env.FUTGAL_SYNC_MODE || 'full';
 if (!['quick','full'].includes(reportSyncMode)) throw new Error('Invalid FUTGAL_SYNC_MODE');
 function cacheActaReciente(entry, jornada, ultimaJornada) {
@@ -3141,6 +3141,7 @@ function mapaCheckpointsCalendario(
     const cambiosCalendario = [];
     const pendientesCalendario = [];
     let jornadasConFallback = [];
+    let cachedRounds = 0;
     let nuevasDesdePausa = 0;
 
     function guardarTrabajoCalendario() {
@@ -3181,6 +3182,7 @@ function mapaCheckpointsCalendario(
           checkpointJornadaValido(cachedRound, esperada, partidosPorJornada) &&
           new Set(cachedRound.actaUrls).size === partidosPorJornada &&
           Number.isFinite(cachedAge) && cachedAge >= 0 && cachedAge < 24 * 3600000) {
+        cachedRounds++;
         mapaJornadas.set(esperada, {...cachedRound, origenDatos:'CHECKPOINT_CACHE_VALIDADO'});
         registrar(`   J${esperada}: calendario completo reciente reutilizado`);
         continue;
@@ -3375,7 +3377,7 @@ function mapaCheckpointsCalendario(
     );
 
     registrar(
-      `   FASE 1 COMPLETADA: ${jornadasEsperadas - jornadasConFallback.length}/${jornadasEsperadas} jornadas leídas frescas.`
+      `   FASE 1 COMPLETADA: ${jornadasEsperadas - jornadasConFallback.length - cachedRounds}/${jornadasEsperadas} jornadas leídas frescas.`
     );
 
     if (
@@ -3401,6 +3403,18 @@ function mapaCheckpointsCalendario(
         'checkpoint-actas.json',
         {}
       );
+
+    // Resume an interrupted full verification for at most 24 hours.
+    // The marker is stored in the same private checkpoint as the reports.
+    if (reportSyncMode === 'full') {
+      const previous = cacheActas.__fullVerification?.startedAt;
+      if (Number.isFinite(previous) && previous <= reportSyncStarted &&
+          reportSyncStarted - previous < 24 * 3600000) {
+        reportSyncStarted = previous;
+      }
+      cacheActas.__fullVerification = {startedAt: reportSyncStarted};
+      guardarJson('checkpoint-actas.json', cacheActas);
+    }
 
     const tareas = [];
 
@@ -3860,6 +3874,10 @@ function mapaCheckpointsCalendario(
       );
 
     // Never publish a newly dated snapshot if any known report is stale or missing.
+    if (reportSyncMode === 'full' && jornadasConFallback.length) {
+      console.log('FUTGAL_PROGRESS calendarfallback '+jornadasConFallback.length);
+      throw new Error('Full verification requires fresh calendar');
+    }
     const staleReports = tareas.filter(t =>
       !cacheActaReciente(cacheActas[t.url], t.jornada, ultimaJornadaConActas)
     );
@@ -3991,6 +4009,10 @@ function mapaCheckpointsCalendario(
     if (
       validacionFinal.todasCorrectas
     ) {
+      if (reportSyncMode === 'full') {
+        delete cacheActas.__fullVerification;
+        guardarJson('checkpoint-actas.json', cacheActas);
+      }
       registrar(
         '   INTEGRACION 10E: VALIDACION OK'
       );
