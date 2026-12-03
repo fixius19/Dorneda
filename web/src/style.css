@@ -121,3 +121,31 @@ h2{font-weight:800;letter-spacing:-.035em}
 @media(max-width:899px){header{min-height:70px}.app-main{padding-top:18px}.section-heading{margin-bottom:18px}nav button[aria-current]{box-shadow:none}.home-welcome{gap:12px}.home-welcome img{width:56px;height:56px}}
 @media(max-width:480px){.match-upcoming .home-score{gap:6px}.match-previous .home-score b{padding:6px 8px}.metrics article{padding:14px 12px}.header-actions{flex-wrap:wrap;justify-content:flex-end}}
 @media print{body{background:white!important;color:#111!important}.app-main{margin:0!important;padding:0!important}.sports-report{border-top-color:#c8102e}.sports-report h2{color:#c8102e}.section-heading{border-color:#c8102e}}
+
+/* Section layouts */
+.view-switch,.admin-area-nav{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.view-switch button[aria-pressed=true],.admin-area-nav button[aria-pressed=true]{background:var(--club);color:white}
+.roster-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px}
+.roster-card{display:flex;flex-direction:column;align-items:flex-start;gap:12px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow);min-width:0;overflow-wrap:anywhere}
+.roster-shirt{display:flex;align-items:center;justify-content:center;width:100%;min-height:84px;border-radius:10px;background:linear-gradient(125deg,#18191e,#690d23)}
+.roster-shirt svg{width:64px!important;height:64px!important}
+.roster-numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:8px}
+.roster-numbers>span{display:grid;gap:4px;padding:8px;background:var(--soft);border-radius:8px;text-align:center}
+.roster-numbers b{font-size:1.4rem;font-weight:900}.roster-card>small{color:var(--accent)}
+.fixture-group{margin:28px 0}.fixture-group>h2{border-bottom:1px solid var(--line);padding-bottom:10px}
+.fixture-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px}.fixture-grid .game{margin:0;min-width:0}
+.fixture-grid .team-label{min-width:0;overflow-wrap:anywhere}
+.match-center{background:linear-gradient(120deg,#17181d,#650e22);color:white;border-radius:14px;padding:20px;margin:16px 0}
+.match-center>small{letter-spacing:.15em;font-weight:750}.match-center .home-score b{font-size:clamp(28px,5vw,52px);font-weight:950}
+.scout-indices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}
+.scout-indices article{display:grid;gap:8px;background:var(--surface);border:1px solid var(--line);padding:16px;border-radius:14px}
+.scout-indices b{font-size:2rem;font-weight:900}.index-track{height:10px;border-radius:10px;background:var(--soft);position:relative;overflow:hidden}
+.index-track span{display:block;height:100%;background:var(--club)}.index-track:after{content:"";position:absolute;left:50%;top:0;height:100%;width:2px;background:var(--ink)}
+.tactical-pitch{display:block;margin:20px auto;border:6px solid #222;border-radius:16px;box-shadow:var(--shadow);background:repeating-linear-gradient(0deg,#195a37 0 10%,#216a42 10% 20%)!important}
+.admin-area-nav{padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.loading-panel{display:flex;align-items:center;gap:12px;padding:24px;background:var(--surface);border:1px solid var(--line);border-radius:14px}
+.loading-panel span{width:20px;height:20px;border:3px solid var(--line);border-top-color:var(--club);border-radius:50%;animation:dorneda-spin .8s linear infinite}
+@keyframes dorneda-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.loading-panel span{animation:none}}
+@media(max-width:480px){.roster-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.roster-card{padding:10px;font-size:.85rem}.roster-numbers{gap:3px}.roster-numbers>span{padding:5px 2px}.roster-numbers b{font-size:1.1rem}.roster-numbers small{font-size:.65rem}.fixture-grid{grid-template-columns:1fr}}
+@media print{.fixture-grid{display:block}.match-center{background:white!important;color:#111!important}}
