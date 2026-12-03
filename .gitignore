@@ -26,3 +26,14 @@ index.backup*
 index_backup*
 index.paso*.html
 aplicar-paso*.js
+
+# Private backups and credentials (never commit)
+/Archivos/backups/
+**/db_snapshot_*.json
+**/firestore_backup*.json
+**/firestore_restored*.json
+.env
+.env.*
+!.env.example
+*.dump
+*.pgdump
