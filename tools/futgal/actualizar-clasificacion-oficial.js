@@ -228,36 +228,36 @@ function detectarPts(rows,calc){
       console.log('STANDINGS_SCHEMA '+JSON.stringify(tables));
       return;
     }
-    const raw=await filas(page);
-    const rows=[],seen=new Set();
-
-    for(const cells of raw){
-      const hit=matchEquipo(cells,eqs);
-      if(!hit) continue;
-      const k=norm(hit.equipo);
-      if(seen.has(k)) continue;
-      seen.add(k);
-      rows.push({cells,hit});
-    }
-
-    if(rows.length!==16) throw new Error(`Clasificación: ${rows.length}/16 equipos detectados.`);
-
-    const ptsCol=detectarPts(rows,calc);
-    if(ptsCol==null) throw new Error('No pude identificar la columna de puntos oficiales.');
-
-    const clasif=rows.map((r,i)=>{
-      const c=calc.get(norm(r.hit.equipo))||{};
-      const pts=n(r.cells[ptsCol]);
-      if(pts==null) throw new Error('Puntos no legibles para '+r.hit.equipo);
-
-      return {
-        pos:i+1,equipo:r.hit.equipo,pts,
-        pj:c.pj||0,g:c.g||0,e:c.e||0,p:c.p||0,gf:c.gf||0,gc:c.gc||0,
-        dg:(c.gf||0)-(c.gc||0),puntosCalculados:c.pts||0,
-        ajustePuntos:pts-(c.pts||0),fuente:'FUTGAL_OFICIAL'
-      };
-    });
-
+    const tables=await page.evaluate(()=>[...document.querySelectorAll('table')].map(t=>({
+      headers:[...t.rows].filter(r=>r.querySelector('th')).map(r=>[...r.cells].flatMap(c=>Array(c.colSpan).fill(c.innerText.trim()))),
+      rows:[...t.rows].filter(r=>!r.querySelector('th')).map(r=>[...r.cells].map(c=>c.innerText.trim()))
+    })));
+    const select=(groups,columns,width)=>{
+      const matches=tables.filter(t=>t.headers.length===2&&JSON.stringify(t.headers[0])===JSON.stringify(groups)&&JSON.stringify(t.headers[1])===JSON.stringify(columns)&&t.rows.length===16&&t.rows.every(r=>r.length===width));
+      if(matches.length!==1)throw new Error('Unexpected official standings schema');
+      return matches[0].rows;
+    };
+    const prefix=['Equipos','Equipos','Equipos','Equipos'];
+    const sub=['Ordenar por','Ordenar por','Ordenar por','Pts'];
+    const stats=['J','G','E','P'];
+    const split=select([...prefix,...Array(4).fill('Partidos Casa'),...Array(4).fill('Partidos Fuera'),'Goles','Goles','Últimos','Sanción'],[...sub,...stats,...stats,'F','C','','Puntos'],16);
+    const total=select([...prefix,...Array(4).fill('Partidos'),'Últimos','Sanción'],[...sub,...stats,'','Puntos'],10);
+    const integer=(v)=>{if(!/^-?\\d+$/.test(v)||!Number.isSafeInteger(Number(v)))throw new Error('Invalid official integer');return Number(v)};
+    const names=new Map(eqs.map(e=>[norm(e),e]));
+    const totals=new Map(total.map(r=>[norm(r[2]),r]));
+    const seen=new Set(),positions=new Set();
+    const clasif=split.map(r=>{
+      const key=norm(r[2]),t=totals.get(key),equipo=names.get(key);
+      if(!equipo||!t||seen.has(key))throw new Error('Invalid official team identity');
+      seen.add(key);
+      const pos=integer(r[1]),pts=integer(r[3]);
+      const [pj,g,e,p]=r.slice(4,8).map((v,i)=>integer(v)+integer(r[i+8]));
+      const gf=integer(r[12]),gc=integer(r[13]),sanction=integer(r[15]);
+      if(pos<1||pos>16||positions.has(pos)||integer(t[1])!==pos||integer(t[3])!==pts||integer(t[9])!==sanction||[pj,g,e,p].some((v,i)=>v!==integer(t[i+4]))||r.slice(4,14).some(v=>integer(v)<0)||pj!==g+e+p||integer(r[4])!==integer(r[5])+integer(r[6])+integer(r[7])||integer(r[8])!==integer(r[9])+integer(r[10])+integer(r[11])||pj>30||pts!==3*g+e-Math.abs(sanction))throw new Error('Inconsistent official standings');
+      positions.add(pos);
+      return {pos,equipo,pts,pj,g,e,p,gf,gc,dg:gf-gc,puntosCalculados:3*g+e,ajustePuntos:pts-(3*g+e),fuente:'FUTGAL_OFICIAL'};
+    }).sort((a,b)=>a.pos-b.pos);
+    if(seen.size!==16||totals.size!==16)throw new Error('Incomplete official standings');
     const liceo=clasif.find(x=>norm(x.equipo)===norm('LICEO DE MONELOS S.D.'));
     console.log('Liceo de Monelos:',liceo?`${liceo.pts} pts (ajuste ${liceo.ajustePuntos})`:'no detectado');
 
