@@ -5,7 +5,7 @@ on:
     paths: ['web/**', '.github/workflows/dorneda-web.yml']
   pull_request:
     branches: [dorneda-v2]
-    paths: ['web/**', 'Archivos/logo_dorneda.jpg', '.github/workflows/dorneda-web.yml']
+    paths: ['web/**', 'Archivos/**', '.github/workflows/dorneda-web.yml']
   workflow_dispatch:
     inputs:
       publish:
