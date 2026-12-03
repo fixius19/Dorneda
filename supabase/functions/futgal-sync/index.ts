@@ -25,6 +25,12 @@ const last=runs.find((r:any)=>r.conclusion==='success'&&(r.event==='schedule'||r
 if(body.action==='status')return reply({active,lastSuccess:last?.updated_at??null});
 if(body.action!=='dispatch')return reply({error:'Invalid action'},400);
 if(active)return reply({error:'Ya existe una sincronización en curso'},409);
+const serviceKey=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+if(!serviceKey)return reply({error:'Sincronización pendiente de configuración'},503);
+const service=createClient(Deno.env.get('SUPABASE_URL')!,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
+const reservation=await service.rpc('reserve_futgal_dispatch');
+if(reservation.error)return reply({error:'No se pudo reservar la sincronización'},503);
+if(reservation.data!==true)return reply({error:'Ya existe una solicitud reciente'},409);
 const dispatch=await fetch(base+'/dispatches',{method:'POST',headers,body:JSON.stringify({ref:'dorneda-v2',inputs:{apply:true}})});
 return dispatch.ok?reply({requested:true}):reply({error:'GitHub rechazó la solicitud'},502);
 }catch{return reply({error:'No se pudo conectar con GitHub'},502)}
