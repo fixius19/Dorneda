@@ -3424,6 +3424,20 @@ function mapaCheckpointsCalendario(
           cwd:path.resolve(__dirname,'../..'), timeout:45000, stdio:'pipe'
         });
         console.log('FUTGAL_PROGRESS calendarpublished '+fresh.length);
+        // The latest round with a published report link is independent of downloaded reports.
+        const round = Math.max(1,...jornadasCalendario.filter(j=>j.actaUrls.length>0).map(j=>j.numero));
+        try {
+          execFileSync(process.execPath,['actualizar-clasificacion-oficial.js'],{
+            cwd:__dirname,env:{...process.env,FUTGAL_STANDINGS_ROUND:String(round)},timeout:180000,stdio:'pipe'
+          });
+          const root=path.resolve(__dirname,'../..');
+          fs.copyFileSync(path.join(__dirname,'clasificacion-oficial.json'),path.join(root,'clasificacion-oficial.json'));
+          execFileSync(process.execPath,['scripts/import-standings.mjs','--apply'],{cwd:root,timeout:75000,stdio:'pipe'});
+          console.log('FUTGAL_PROGRESS standingspublished '+round);
+        } catch {
+          console.log('FUTGAL_PROGRESS standingsfailed 1');
+          // Preserve existing standings; continue with report extraction.
+        }
       }
       if (process.env.FUTGAL_CALENDAR_ONLY === '1') return;
     }
