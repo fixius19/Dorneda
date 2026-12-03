@@ -12,6 +12,10 @@ on:
       timezone: Europe/Madrid
   workflow_dispatch:
     inputs:
+      benchmark:
+        description: 'Extract and validate without database access or writes'
+        type: boolean
+        default: false
       full:
         description: 'Recheck every official report'
         type: boolean
@@ -27,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   sync:
-    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2'
+    if: github.repository == 'fixius19/Dorneda' && (github.ref == 'refs/heads/dorneda-v2' || (github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -54,13 +58,13 @@ jobs:
           node --test scripts/official-kickoff.test.mjs
           node scripts/import-snapshot.mjs
       - name: Install extractor dependencies
-        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: (github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply) || (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'))
         working-directory: tools/futgal
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npx playwright install --with-deps chromium
       - name: Restore private checkpoint
-        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true')
         working-directory: tools/futgal
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -68,7 +72,7 @@ jobs:
         run: node private-checkpoint.mjs restore
       - name: Extract current official reports
         id: extract
-        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: (github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply) || (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'))
         working-directory: tools/futgal
         run: |
           if ! node actualizar-futgal.js > "$RUNNER_TEMP/futgal-extract.log" 2>&1; then
@@ -76,14 +80,14 @@ jobs:
             exit 1
           fi
       - name: Save private checkpoint
-        if: always() && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && steps.extract.outcome != 'skipped' && steps.extract.outcome != 'cancelled'
+        if: always() && github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') && steps.extract.outcome != 'skipped' && steps.extract.outcome != 'cancelled'
         working-directory: tools/futgal
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: node private-checkpoint.mjs save
       - name: Extract current official standings
-        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: (github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply) || (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'))
         working-directory: tools/futgal
         run: |
           for attempt in 1 2 3; do
@@ -93,19 +97,19 @@ jobs:
           done
           exit 1
       - name: Stage validated league snapshot
-        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: (github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply) || (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'))
         run: |
           cp tools/futgal/competicion.json competicion.json
           cp tools/futgal/clasificacion-oficial.json clasificacion-oficial.json
           node scripts/import-snapshot.mjs
       - name: Import validated snapshot
-        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true')
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: node scripts/import-snapshot.mjs --apply
       - name: Refresh verified player statistics
-        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true')
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
