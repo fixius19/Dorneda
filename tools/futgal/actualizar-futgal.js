@@ -2335,11 +2335,16 @@ async function extraerActaRobustaV2(
       await context.newPage();
 
     try {
-      await actaPage.goto(url, {
+      const response = await actaPage.goto(url, {
         waitUntil: 'domcontentloaded',
         timeout: 15000
       });
 
+      const status = response?.status() ?? 0;
+      console.log('FUTGAL_PROGRESS http '+status);
+      if ([401,403,429,503].includes(status)) {
+        return {ok:false, url, intentos, blocked:true};
+      }
       await actaPage.waitForTimeout(
         plan[intento - 1]
       );
@@ -2377,6 +2382,8 @@ async function extraerActaRobustaV2(
       const validacion =
         lectura.validacion;
 
+      if (!lectura.okPagina) console.log('FUTGAL_PROGRESS incomplete 1');
+      else if (!validacion?.correcto) console.log('FUTGAL_PROGRESS validation 1');
       intentos.push({
         intento,
         modo,
@@ -2421,6 +2428,7 @@ async function extraerActaRobustaV2(
       } catch {}
 
     } catch (e) {
+      console.log('FUTGAL_PROGRESS '+(e?.name==='TimeoutError'?'timeout':'navigation')+' 1');
       intentos.push({
         intento,
         modo,
@@ -3529,10 +3537,13 @@ function mapaCheckpointsCalendario(
 
       console.log('FUTGAL_PROGRESS reports '+(++completedTasks)+'/'+tareas.length+(r.ok?' ok':' retry'));
       consecutiveFailures = r.ok ? 0 : consecutiveFailures + 1;
-      if (consecutiveFailures >= 2) {
+      if (r.blocked || consecutiveFailures >= 4) {
+        console.log('FUTGAL_PROGRESS circuitbreak 1');
+        throw new Error('Official source unavailable; saved checkpoint retained');
+      }
+      if (consecutiveFailures === 2) {
         console.log('FUTGAL_PROGRESS cooldown 60');
         await new Promise(resolve => setTimeout(resolve, 60000));
-        consecutiveFailures = 0;
       } else {
         await new Promise(resolve => setTimeout(resolve, 1800));
       }
