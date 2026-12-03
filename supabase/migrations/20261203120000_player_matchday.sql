@@ -25,4 +25,18 @@ end;
 $fn$;
 revoke all on function public.set_dorneda_shirt(text,uuid,smallint) from public,anon,authenticated;
 grant execute on function public.set_dorneda_shirt(text,uuid,smallint) to authenticated;
+create function public.swap_dorneda_starter(p_match text,p_out uuid,p_in uuid) returns void language plpgsql set search_path='' as $fn$
+begin
+if not public.is_dorneda_staff() then raise exception 'Forbidden' using errcode='42501'; end if;
+perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_match,3990553));
+if not exists(select 1 from public.match_callups where match_id=p_match and player_id=p_in and selection in ('called','bench')) then raise exception 'Invalid substitute'; end if;
+if p_out is not null then
+update public.match_callups set selection='bench' where match_id=p_match and player_id=p_out and selection='starter';
+if not found then raise exception 'Invalid starter'; end if;
+end if;
+update public.match_callups set selection='starter' where match_id=p_match and player_id=p_in;
+end;
+$fn$;
+revoke all on function public.swap_dorneda_starter(text,uuid,uuid) from public,anon,authenticated;
+grant execute on function public.swap_dorneda_starter(text,uuid,uuid) to authenticated;
 commit;
