@@ -3192,6 +3192,7 @@ function mapaCheckpointsCalendario(
           checkpointJornadaValido(cachedRound, esperada, partidosPorJornada) &&
           new Set(cachedRound.actaUrls).size === partidosPorJornada &&
           Number.isFinite(cachedAge) && cachedAge >= 0 && cachedAge < 24 * 3600000) {
+        console.log('FUTGAL_PROGRESS calendar '+esperada+'/'+jornadasEsperadas+' cache');
         cachedRounds++;
         mapaJornadas.set(esperada, {...cachedRound, origenDatos:'CHECKPOINT_CACHE_VALIDADO'});
         registrar(`   J${esperada}: calendario completo reciente reutilizado`);
@@ -3275,6 +3276,7 @@ function mapaCheckpointsCalendario(
 
         guardarTrabajoCalendario();
 
+        console.log('FUTGAL_PROGRESS calendar '+esperada+'/'+jornadasEsperadas+' ok');
         nuevasDesdePausa++;
 
         await page.waitForTimeout(
@@ -3296,6 +3298,7 @@ function mapaCheckpointsCalendario(
         }
 
       } else {
+        console.log('FUTGAL_PROGRESS calendar '+esperada+'/'+jornadasEsperadas+' retry');
         const fallback = fallbackMap.get(esperada);
 
         if (
@@ -3456,18 +3459,24 @@ function mapaCheckpointsCalendario(
 
     if (process.env.FUTGAL_DIAGNOSTIC === '1') {
       if (!EN_CI) throw new Error('Diagnostic requires CI');
-      const sample = tareas.slice(-2);
-      if (sample.length !== 2) throw new Error('Insufficient diagnostic sample');
-      for (const t of sample) {
-        for (const mode of ['diagnostic_baseline','diagnostic_optimized']) {
-          console.log('FUTGAL_PROGRESS '+(mode==='diagnostic_baseline'?'baseline':'optimized')+' 1');
-          const result = await extraerActaRobustaV2(context,t.url,t.jornada,t.indice,registrar,mode);
-          console.log('FUTGAL_PROGRESS '+(mode==='diagnostic_baseline'?'baseline':'optimized')+' 1 '+(result.ok?'ok':'retry'));
-          if (result.blocked) throw new Error('Source restriction; diagnostic stopped');
-          await new Promise(resolve=>setTimeout(resolve,5000));
+      const count = Number(process.env.FUTGAL_DIAGNOSTIC_COUNT || 2);
+      if (![2,8,24].includes(count) || tareas.length < count) throw new Error('Invalid diagnostic sample');
+      const sample = Array.from({length:count},(_,i)=>tareas[Math.round(i*(tareas.length-1)/(count-1))]);
+      let failures=0, consecutive=0;
+      for (let i=0;i<sample.length;i++) {
+        const t=sample[i];
+        for (const mode of count===2?['diagnostic_baseline','diagnostic_optimized']:['diagnostic_optimized']) {
+          const label=mode==='diagnostic_baseline'?'baseline':'optimized';
+          console.log('FUTGAL_PROGRESS '+label+' '+(i+1)+'/'+count);
+          const result=await extraerActaRobustaV2(context,t.url,t.jornada,t.indice,registrar,mode);
+          console.log('FUTGAL_PROGRESS '+label+' '+(i+1)+'/'+count+' '+(result.ok?'ok':'retry'));
+          failures+=Number(!result.ok);consecutive=result.ok?0:consecutive+1;
+          if(result.blocked||consecutive>=4)throw new Error('Source unavailable; diagnostic stopped');
+          await new Promise(resolve=>setTimeout(resolve,consecutive===2?60000:5000));
         }
       }
-      console.log('FUTGAL_PROGRESS diagnostic 2');
+      console.log('FUTGAL_PROGRESS diagnostic '+count);
+      if(failures)throw new Error('Diagnostic validation failed');
       return;
     }
     const ultimaJornadaConActas = Math.max(0, ...tareas.map(t => t.jornada));
