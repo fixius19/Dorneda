@@ -28,6 +28,10 @@ on:
           - '8'
           - '24'
         default: '2'
+      standings_diagnostic:
+        description: 'Inspect official standings schema (requires benchmark)'
+        type: boolean
+        default: false
       calendar_only:
         description: 'Validate calendar independently (requires benchmark)'
         type: boolean
@@ -60,7 +64,7 @@ jobs:
           cache: npm
           cache-dependency-path: tools/futgal/package-lock.json
       - name: Reject incompatible inputs
-        if: (inputs.benchmark && inputs.apply) || (inputs.diagnostic && !inputs.benchmark) || (inputs.calendar_only && (!inputs.benchmark || inputs.diagnostic || inputs.apply))
+        if: (inputs.standings_diagnostic && (!inputs.benchmark || inputs.apply || inputs.calendar_only || inputs.diagnostic)) || (inputs.benchmark && inputs.apply) || (inputs.diagnostic && !inputs.benchmark) || (inputs.calendar_only && (!inputs.benchmark || inputs.diagnostic || inputs.apply))
         run: exit 1
       - name: Record start and synchronization mode
         env:
@@ -89,6 +93,14 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: node private-checkpoint.mjs restore
+      - name: Inspect official standings schema
+        if: inputs.standings_diagnostic && inputs.benchmark && !inputs.apply
+        working-directory: tools/futgal
+        env:
+          FUTGAL_STANDINGS_DIAGNOSTIC: '1'
+        run: |
+          set -o pipefail
+          timeout 3m node actualizar-clasificacion-oficial.js 2>&1 | awk '/^STANDINGS_SCHEMA / {print; fflush()}'
       - name: Extract independent calendar benchmark
         if: inputs.calendar_only && inputs.benchmark && !inputs.apply
         working-directory: tools/futgal
@@ -113,7 +125,7 @@ jobs:
           timeout 12m node actualizar-futgal.js 2>&1 | awk '/^FUTGAL_PROGRESS [a-z]+ [0-9]+(\/[0-9]+)?( (cache|ok|retry))?$/ {print; fflush()}'
       - name: Extract current official reports
         id: extract
-        if: inputs.calendar_only != true && inputs.diagnostic != true && ((github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply) || (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true')))
+        if: inputs.standings_diagnostic != true && inputs.calendar_only != true && inputs.diagnostic != true && ((github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply) || (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true')))
         working-directory: tools/futgal
         env:
           FUTGAL_EXPORT_CALENDAR: '1'
@@ -126,16 +138,7 @@ jobs:
             timeout "$1" node actualizar-futgal.js 2>&1 | tee -a "$RUNNER_TEMP/futgal-extract.log" | awk '/^FUTGAL_PROGRESS [a-z]+ [0-9]+(\/[0-9]+)?( (cache|ok|retry))?$/ {print; fflush()}'
           }
           if ! extract 20m; then
-            if grep -Eq '^FUTGAL_PROGRESS http (401|403|429|503)
-            if [ "$FUTGAL_SYNC_MODE" != full ]; then
-              echo '::error::Official report extraction failed'
-              exit 1
-            fi
-            echo '::warning::Full verification interrupted; resuming saved progress after cooldown'
-            sleep 90
-            extract 12m || { echo '::error::Full verification incomplete after resume'; exit 1; }
-          fi
- "$RUNNER_TEMP/futgal-extract.log"; then
+            if grep -Eq '^FUTGAL_PROGRESS (http (401|403|429|503)|circuitbreak 1)$' "$RUNNER_TEMP/futgal-extract.log"; then
               echo '::error::Source access restricted or unavailable; stopping without retry'
               exit 1
             fi
@@ -155,7 +158,7 @@ jobs:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: node private-checkpoint.mjs save
       - name: Extract current official standings
-        if: inputs.calendar_only != true && inputs.diagnostic != true && ((github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply) || (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true')))
+        if: inputs.standings_diagnostic != true && inputs.calendar_only != true && inputs.diagnostic != true && ((github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply) || (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true')))
         working-directory: tools/futgal
         run: |
           for attempt in 1 2 3; do
@@ -165,13 +168,13 @@ jobs:
           done
           exit 1
       - name: Stage validated league snapshot
-        if: inputs.calendar_only != true && inputs.diagnostic != true && ((github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply) || (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true')))
+        if: inputs.standings_diagnostic != true && inputs.calendar_only != true && inputs.diagnostic != true && ((github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply) || (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true')))
         run: |
           cp tools/futgal/competicion.json competicion.json
           cp tools/futgal/clasificacion-oficial.json clasificacion-oficial.json
           node scripts/import-snapshot.mjs
       - name: Benchmark warm cache
-        if: github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply && !inputs.diagnostic && !inputs.calendar_only
+        if: github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply && !inputs.diagnostic && !inputs.calendar_only && !inputs.standings_diagnostic
         working-directory: tools/futgal
         env:
           FUTGAL_SYNC_MODE: quick
@@ -181,7 +184,7 @@ jobs:
           timeout 15m node actualizar-futgal.js 2>&1 | tee "$RUNNER_TEMP/futgal-warm.log" | awk '/^FUTGAL_PROGRESS [a-z]+ [0-9]+(\/[0-9]+)?( (cache|ok|retry))?$/ {print; fflush()}'
           echo "Warm report extraction: $(( $(date +%s) - started )) seconds" >> "$GITHUB_STEP_SUMMARY"
       - name: Validate warm snapshot
-        if: github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply && !inputs.diagnostic && !inputs.calendar_only
+        if: github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply && !inputs.diagnostic && !inputs.calendar_only && !inputs.standings_diagnostic
         run: |
           cp tools/futgal/competicion.json competicion.json
           node scripts/import-snapshot.mjs
