@@ -115,12 +115,30 @@ jobs:
         id: extract
         if: inputs.calendar_only != true && inputs.diagnostic != true && ((github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply) || (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true')))
         working-directory: tools/futgal
+        env:
+          FUTGAL_EXPORT_CALENDAR: '1'
+          FUTGAL_PUBLISH_CALENDAR: ${{ (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') && '1' || '0' }}
+          SUPABASE_URL: ${{ (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') && secrets.SUPABASE_URL || '' }}
+          SUPABASE_SECRET_KEY: ${{ (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') && secrets.SUPABASE_SECRET_KEY || '' }}
         run: |
           set -o pipefail
           extract() {
             timeout "$1" node actualizar-futgal.js 2>&1 | tee -a "$RUNNER_TEMP/futgal-extract.log" | awk '/^FUTGAL_PROGRESS [a-z]+ [0-9]+(\/[0-9]+)?( (cache|ok|retry))?$/ {print; fflush()}'
           }
           if ! extract 20m; then
+            if grep -Eq '^FUTGAL_PROGRESS http (401|403|429|503)
+            if [ "$FUTGAL_SYNC_MODE" != full ]; then
+              echo '::error::Official report extraction failed'
+              exit 1
+            fi
+            echo '::warning::Full verification interrupted; resuming saved progress after cooldown'
+            sleep 90
+            extract 12m || { echo '::error::Full verification incomplete after resume'; exit 1; }
+          fi
+ "$RUNNER_TEMP/futgal-extract.log"; then
+              echo '::error::Source access restricted or unavailable; stopping without retry'
+              exit 1
+            fi
             if [ "$FUTGAL_SYNC_MODE" != full ]; then
               echo '::error::Official report extraction failed'
               exit 1
