@@ -33,7 +33,7 @@ jobs:
   sync:
     if: github.repository == 'fixius19/Dorneda' && (github.ref == 'refs/heads/dorneda-v2' || (github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply))
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -76,9 +76,17 @@ jobs:
         working-directory: tools/futgal
         run: |
           set -o pipefail
-          if ! timeout 30m node actualizar-futgal.js 2>&1 | tee "$RUNNER_TEMP/futgal-extract.log" | awk '/^FUTGAL_PROGRESS [a-z]+ [0-9]+(\/[0-9]+)?( (cache|ok|retry))?$/ {print; fflush()}'; then
-            echo '::error::Official report extraction failed'
-            exit 1
+          extract() {
+            timeout "$1" node actualizar-futgal.js 2>&1 | tee -a "$RUNNER_TEMP/futgal-extract.log" | awk '/^FUTGAL_PROGRESS [a-z]+ [0-9]+(\/[0-9]+)?( (cache|ok|retry))?$/ {print; fflush()}'
+          }
+          if ! extract 20m; then
+            if [ "$FUTGAL_SYNC_MODE" != full ]; then
+              echo '::error::Official report extraction failed'
+              exit 1
+            fi
+            echo '::warning::Full verification interrupted; resuming saved progress after cooldown'
+            sleep 90
+            extract 12m || { echo '::error::Full verification incomplete after resume'; exit 1; }
           fi
       - name: Save private checkpoint
         if: always() && github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') && steps.extract.outcome != 'skipped' && steps.extract.outcome != 'cancelled'
