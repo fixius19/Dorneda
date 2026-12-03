@@ -3407,10 +3407,14 @@ function mapaCheckpointsCalendario(
     if (process.env.FUTGAL_CALENDAR_ONLY === '1' || process.env.FUTGAL_EXPORT_CALENDAR === '1') {
       if (!EN_CI) throw new Error('Calendar-only extraction requires CI');
       const fresh = jornadasCalendario.filter(j=>j.origenDatos==='FUTGAL_FRESCO');
+      // Report availability is a round-selection hint, never a score.
+      const latestReportedRound = Math.max(0,...jornadasCalendario.filter(j=>Array.isArray(j.actaUrls)&&j.actaUrls.length>0).map(j=>Number(j.numero)));
+      if (!Number.isInteger(latestReportedRound)||latestReportedRound>30) throw new Error('Invalid calendar report round');
       if (!fresh.length) throw new Error('No fresh calendar rounds');
       guardarJson('calendar-update.json', {
         extractedAt: calendarioCompleto.fecha,
         competition: '2026-2027-liga',
+        latestReportedRound,
         rounds: fresh.map(j=>({numero:j.numero,partidos:j.partidos.map(p=>({
           local:p.local,visitante:p.visitante,fecha:p.fecha,hora:p.hora,campo:p.campo
         }))}))
@@ -3425,7 +3429,7 @@ function mapaCheckpointsCalendario(
         });
         console.log('FUTGAL_PROGRESS calendarpublished '+fresh.length);
         // The latest round with a published report link is independent of downloaded reports.
-        const round = Math.max(1,...jornadasCalendario.filter(j=>j.actaUrls.length>0).map(j=>j.numero));
+        const round = Math.max(1,latestReportedRound);
         try {
           execFileSync(process.execPath,['actualizar-clasificacion-oficial.js'],{
             cwd:__dirname,env:{...process.env,FUTGAL_STANDINGS_ROUND:String(round)},timeout:180000,stdio:'pipe'
