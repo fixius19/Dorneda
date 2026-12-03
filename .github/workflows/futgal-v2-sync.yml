@@ -17,9 +17,17 @@ on:
         type: boolean
         default: false
       diagnostic:
-        description: 'Compare two reports without importing (requires benchmark)'
+        description: 'Compare sampled reports without importing (requires benchmark)'
         type: boolean
         default: false
+      diagnostic_count:
+        description: 'Number of reports in diagnostic sample'
+        type: choice
+        options:
+          - '2'
+          - '8'
+          - '24'
+        default: '2'
       full:
         description: 'Recheck every official report'
         type: boolean
@@ -77,11 +85,12 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: node private-checkpoint.mjs restore
-      - name: Compare original and optimized report navigation
+      - name: Validate sampled official reports
         if: inputs.diagnostic && inputs.benchmark && !inputs.apply
         working-directory: tools/futgal
         env:
           FUTGAL_DIAGNOSTIC: '1'
+          FUTGAL_DIAGNOSTIC_COUNT: ${{ inputs.diagnostic_count }}
           FUTGAL_SYNC_MODE: full
         run: |
           set -o pipefail
