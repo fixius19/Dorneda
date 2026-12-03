@@ -2322,7 +2322,9 @@ async function extraerActaRobustaV2(
 ) {
   const intentos = [];
 
-  const plan = modo === 'recuperacion'
+  const baseline = modo === 'diagnostic_baseline';
+  const navigationTimeout = baseline ? 60000 : 15000;
+  const plan = baseline ? [1800,3500,6500] : modo === 'recuperacion'
     ? [2500, 5000]
     : [1500, 3000];
 
@@ -2337,7 +2339,7 @@ async function extraerActaRobustaV2(
     try {
       const response = await actaPage.goto(url, {
         waitUntil: 'domcontentloaded',
-        timeout: 15000
+        timeout: navigationTimeout
       });
 
       const status = response?.status() ?? 0;
@@ -2363,7 +2365,7 @@ async function extraerActaRobustaV2(
 
         await actaPage.reload({
           waitUntil: 'domcontentloaded',
-          timeout: 15000
+          timeout: navigationTimeout
         }).catch(() => {});
 
         await actaPage.waitForTimeout(
@@ -2452,7 +2454,7 @@ async function extraerActaRobustaV2(
         r,
         modo === 'recuperacion'
           ? 2000 * intento
-          : 1000 * intento
+          : (baseline ? 1800 : 1000) * intento
       )
     );
   }
@@ -3452,6 +3454,22 @@ function mapaCheckpointsCalendario(
       `   Modo ${reportSyncMode}: actas detectadas en calendario: ${tareas.length}`
     );
 
+    if (process.env.FUTGAL_DIAGNOSTIC === '1') {
+      if (!EN_CI) throw new Error('Diagnostic requires CI');
+      const sample = tareas.slice(-2);
+      if (sample.length !== 2) throw new Error('Insufficient diagnostic sample');
+      for (const t of sample) {
+        for (const mode of ['diagnostic_baseline','diagnostic_optimized']) {
+          console.log('FUTGAL_PROGRESS '+(mode==='diagnostic_baseline'?'baseline':'optimized')+' 1');
+          const result = await extraerActaRobustaV2(context,t.url,t.jornada,t.indice,registrar,mode);
+          console.log('FUTGAL_PROGRESS '+(mode==='diagnostic_baseline'?'baseline':'optimized')+' 1 '+(result.ok?'ok':'retry'));
+          if (result.blocked) throw new Error('Source restriction; diagnostic stopped');
+          await new Promise(resolve=>setTimeout(resolve,5000));
+        }
+      }
+      console.log('FUTGAL_PROGRESS diagnostic 2');
+      return;
+    }
     const ultimaJornadaConActas = Math.max(0, ...tareas.map(t => t.jornada));
     const pendientes = [];
 
