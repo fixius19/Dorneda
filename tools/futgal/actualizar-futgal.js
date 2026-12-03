@@ -3401,7 +3401,7 @@ function mapaCheckpointsCalendario(
       );
     }
 
-    if (process.env.FUTGAL_CALENDAR_ONLY === '1') {
+    if (process.env.FUTGAL_CALENDAR_ONLY === '1' || process.env.FUTGAL_EXPORT_CALENDAR === '1') {
       if (!EN_CI) throw new Error('Calendar-only extraction requires CI');
       const fresh = jornadasCalendario.filter(j=>j.origenDatos==='FUTGAL_FRESCO');
       if (!fresh.length) throw new Error('No fresh calendar rounds');
@@ -3413,7 +3413,7 @@ function mapaCheckpointsCalendario(
         }))}))
       });
       console.log('FUTGAL_PROGRESS calendaronly '+fresh.length);
-      return;
+      if (process.env.FUTGAL_CALENDAR_ONLY === '1') return;
     }
 
     // ==========================================
