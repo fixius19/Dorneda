@@ -140,6 +140,12 @@ jobs:
         run: |
           node tools/futgal/sync-player-stats.js --auto --apply
           node tools/futgal/sync-player-stats.js --auto --apply
+      - name: Publish successful synchronization timestamp
+        if: github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true')
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node scripts/publish-sync-status.mjs
       - name: Reject unapproved writes
         if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED != 'true'
         run: exit 1
