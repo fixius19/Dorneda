@@ -36,7 +36,9 @@ jobs:
       - name: Record start
         run: echo "SYNC_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - name: Validate snapshot
-        run: node scripts/import-snapshot.mjs
+        run: |
+          node --test scripts/official-kickoff.test.mjs
+          node scripts/import-snapshot.mjs
       - name: Install extractor dependencies
         if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         working-directory: tools/futgal
