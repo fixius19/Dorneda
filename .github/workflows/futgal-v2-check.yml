@@ -23,6 +23,7 @@ jobs:
           node --check scripts/normalize-supabase.mjs
           node scripts/normalize-supabase.mjs
           node --test tools/futgal/player-stats.test.js
+          node --test scripts/official-kickoff.test.mjs
           node --check scripts/import-snapshot.mjs
           node scripts/import-snapshot.mjs
           node --check tools/futgal/sync-player-stats.js

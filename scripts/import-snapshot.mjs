@@ -1,3 +1,4 @@
+import {officialKickoff} from './official-kickoff.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 function league(){
@@ -22,7 +23,7 @@ for(const j of data.jornadas){
  const hs=p.resultado?.local??null,as=p.resultado?.visitante??null;
  assert((hs===null&&as===null)||(Number.isInteger(hs)&&hs>=0&&Number.isInteger(as)&&as>=0),'Invalid score');
  if(p.estado==='FINALIZADO')assert(report&&hs!==null,'Finished match without report or score');
- matches.push({id:'2026-2027-liga-'+hash(pair),competition_id:'2026-2027-liga',round_number:j.numero,home_team_id:h,away_team_id:a,kickoff:null,home_score:hs,away_score:as,official_report_id:report,status:p.estado||'scheduled',venue:p.campo??null,referee:p.acta?.arbitro??null,report_url:url,source_date:p.fecha??null,source_time:p.hora??null});
+ matches.push({id:'2026-2027-liga-'+hash(pair),competition_id:'2026-2027-liga',round_number:j.numero,home_team_id:h,away_team_id:a,kickoff:officialKickoff(p.fecha,p.hora),home_score:hs,away_score:as,official_report_id:report,status:p.estado||'scheduled',venue:p.campo??null,referee:p.acta?.arbitro??null,report_url:url,source_date:p.fecha??null,source_time:p.hora??null});
  }}
 assert(matches.length===240&&reports.size===data.totalActasIntegradas,'Invalid totals');
 return {teams,matches};
