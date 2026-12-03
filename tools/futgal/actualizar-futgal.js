@@ -3165,12 +3165,25 @@ function mapaCheckpointsCalendario(
       );
     }
 
-    // Primera pasada: SIEMPRE intentamos FUTGAL en vivo.
+    // Quick mode may reuse only recently verified, fully reported older rounds.
+    const latestCachedRound = Math.max(0, ...[...fallbackMap.values()].filter(j => j.actaUrls.length > 0).map(j => j.numero));
+    // Open rounds (including postponed games) and all future rounds remain live.
+
     for (
       let esperada = 1;
       esperada <= jornadasEsperadas;
       esperada++
     ) {
+      const cachedRound = fallbackMap.get(esperada);
+      const cachedAge = Date.now() - Date.parse(cachedRound?.fechaLecturaFresca);
+      if (reportSyncMode === 'quick' && esperada < latestCachedRound &&
+          checkpointJornadaValido(cachedRound, esperada, partidosPorJornada) &&
+          new Set(cachedRound.actaUrls).size === partidosPorJornada &&
+          Number.isFinite(cachedAge) && cachedAge >= 0 && cachedAge < 24 * 3600000) {
+        mapaJornadas.set(esperada, {...cachedRound, origenDatos:'CHECKPOINT_CACHE_VALIDADO'});
+        registrar(`   J${esperada}: calendario completo reciente reutilizado`);
+        continue;
+      }
       registrar(
         `   J${esperada}: lectura FRESCA directa aislada...`
       );
