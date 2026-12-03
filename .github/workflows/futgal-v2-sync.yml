@@ -33,7 +33,7 @@ jobs:
   sync:
     if: github.repository == 'fixius19/Dorneda' && (github.ref == 'refs/heads/dorneda-v2' || (github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply))
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -102,6 +102,21 @@ jobs:
         run: |
           cp tools/futgal/competicion.json competicion.json
           cp tools/futgal/clasificacion-oficial.json clasificacion-oficial.json
+          node scripts/import-snapshot.mjs
+      - name: Benchmark warm cache
+        if: github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply
+        working-directory: tools/futgal
+        env:
+          FUTGAL_SYNC_MODE: quick
+        run: |
+          set -o pipefail
+          started=$(date +%s)
+          timeout 15m node actualizar-futgal.js 2>&1 | tee "$RUNNER_TEMP/futgal-warm.log" | awk '/^FUTGAL_PROGRESS [a-z]+ [0-9]+(\/[0-9]+)?( (cache|ok|retry))?$/ {print; fflush()}'
+          echo "Warm report extraction: $(( $(date +%s) - started )) seconds" >> "$GITHUB_STEP_SUMMARY"
+      - name: Validate warm snapshot
+        if: github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply
+        run: |
+          cp tools/futgal/competicion.json competicion.json
           node scripts/import-snapshot.mjs
       - name: Import validated snapshot
         if: github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true')
