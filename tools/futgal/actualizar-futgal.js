@@ -2323,8 +2323,8 @@ async function extraerActaRobustaV2(
   const intentos = [];
 
   const plan = modo === 'recuperacion'
-    ? [3000, 7000, 12000, 18000, 25000]
-    : [1800, 3500, 6500];
+    ? [2500, 5000]
+    : [1500, 3000];
 
   for (
     let intento = 1;
@@ -2337,7 +2337,7 @@ async function extraerActaRobustaV2(
     try {
       await actaPage.goto(url, {
         waitUntil: 'domcontentloaded',
-        timeout: 60000
+        timeout: 15000
       });
 
       await actaPage.waitForTimeout(
@@ -2358,7 +2358,7 @@ async function extraerActaRobustaV2(
 
         await actaPage.reload({
           waitUntil: 'domcontentloaded',
-          timeout: 60000
+          timeout: 15000
         }).catch(() => {});
 
         await actaPage.waitForTimeout(
@@ -2415,7 +2415,8 @@ async function extraerActaRobustaV2(
         await actaPage.screenshot({
           path:
             `errores/acta-J${jornada}-${indice}-${modo}-intento${intento}.png`,
-          fullPage: true
+          fullPage: true,
+          timeout: 3000
         });
       } catch {}
 
@@ -2442,8 +2443,8 @@ async function extraerActaRobustaV2(
       r => setTimeout(
         r,
         modo === 'recuperacion'
-          ? 4000 * intento
-          : 1800 * intento
+          ? 2000 * intento
+          : 1000 * intento
       )
     );
   }
@@ -3432,11 +3433,10 @@ function mapaCheckpointsCalendario(
     const ultimaJornadaConActas = Math.max(0, ...tareas.map(t => t.jornada));
     const pendientes = [];
 
-    for (
-      let n = 0;
-      n < tareas.length;
-      n++
-    ) {
+    let nextTask = 0, completedTasks = 0;
+    async function worker() {
+      while (nextTask < tareas.length) {
+        const n = nextTask++;
       const t = tareas[n];
 
       if (
@@ -3447,6 +3447,7 @@ function mapaCheckpointsCalendario(
         registrar(
           `   [${n + 1}/${tareas.length}] J${t.jornada} ACTA ${t.indice}/${t.totalJornada} | CACHE OK`
         );
+        console.log('FUTGAL_PROGRESS reports '+(++completedTasks)+'/'+tareas.length+' cache');
         continue;
       }
 
@@ -3512,11 +3513,13 @@ function mapaCheckpointsCalendario(
         );
       }
 
-      await page.waitForTimeout(
-        1800
-      );
+      console.log('FUTGAL_PROGRESS reports '+(++completedTasks)+'/'+tareas.length+(r.ok?' ok':' retry'));
+      await new Promise(resolve => setTimeout(resolve, 900));
+      }
     }
+    await Promise.all([worker(), worker()]);
 
+    console.log('FUTGAL_PROGRESS recovery '+pendientes.length);
     // Segunda pasada: separada temporalmente de la primera.
     if (pendientes.length > 0) {
       registrar('');
