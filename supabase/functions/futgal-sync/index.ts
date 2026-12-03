@@ -21,7 +21,7 @@ const res=await fetch(base+'/runs?branch=dorneda-v2&per_page=30',{headers});
 if(!res.ok)return reply({error:'No se pudo consultar GitHub'},502);
 const runs=(await res.json()).workflow_runs;
 const active=runs.some((r:any)=>r.status!=='completed');
-const last=runs.find((r:any)=>r.conclusion==='success'&&r.event==='schedule');
+const last=runs.find((r:any)=>r.conclusion==='success'&&(r.event==='schedule'||r.event==='workflow_dispatch'&&r.display_title==='Sincronización Futgal con escritura'));
 if(body.action==='status')return reply({active,lastSuccess:last?.updated_at??null});
 if(body.action!=='dispatch')return reply({error:'Invalid action'},400);
 if(active)return reply({error:'Ya existe una sincronización en curso'},409);
