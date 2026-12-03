@@ -2269,11 +2269,16 @@ function cacheActaValida(entry) {
 }
 
 // Cache freshness is separate from structural validity.
+let reportSyncStarted = Date.now();
+const reportSyncMode = process.env.FUTGAL_SYNC_MODE || 'full';
+if (!['quick','full'].includes(reportSyncMode)) throw new Error('Invalid FUTGAL_SYNC_MODE');
 function cacheActaReciente(entry, jornada, ultimaJornada) {
   if (!cacheActaValida(entry) || entry.schemaVersion !== 2) return false;
-  const age = Date.now() - Date.parse(entry.fetchedAt);
-  const ttl = (jornada >= ultimaJornada - 1 ? 24 : 168) * 3600000;
-  return Number.isFinite(age) && age >= 0 && age < ttl;
+  const fetched = Date.parse(entry.fetchedAt);
+  const age = Date.now() - fetched;
+  if (!Number.isFinite(age) || age < 0) return false;
+  if (reportSyncMode === 'full') return fetched >= reportSyncStarted;
+  return jornada !== ultimaJornada || age < 24 * 3600000;
 }
 
 async function leerActaEnPagina(actaPage) {
@@ -2316,9 +2321,11 @@ async function extraerActaRobustaV2(
 ) {
   const intentos = [];
 
-  const plan = modo === 'recuperacion'
-    ? [3000, 7000, 12000, 18000, 25000]
-    : [1800, 3500, 6500];
+  const baseline = modo === 'diagnostic_baseline';
+  const navigationTimeout = baseline ? 60000 : 15000;
+  const plan = baseline ? [1800,3500,6500] : modo === 'recuperacion'
+    ? [2500, 5000]
+    : [1500, 3000];
 
   for (
     let intento = 1;
@@ -2329,11 +2336,16 @@ async function extraerActaRobustaV2(
       await context.newPage();
 
     try {
-      await actaPage.goto(url, {
+      const response = await actaPage.goto(url, {
         waitUntil: 'domcontentloaded',
-        timeout: 60000
+        timeout: navigationTimeout
       });
 
+      const status = response?.status() ?? 0;
+      console.log('FUTGAL_PROGRESS http '+status);
+      if ([401,403,429,503].includes(status)) {
+        return {ok:false, url, intentos, blocked:true};
+      }
       await actaPage.waitForTimeout(
         plan[intento - 1]
       );
@@ -2350,11 +2362,15 @@ async function extraerActaRobustaV2(
           1500 * intento
         );
 
-        await actaPage.reload({
+        const reloadResponse = await actaPage.reload({
           waitUntil: 'domcontentloaded',
-          timeout: 60000
+          timeout: navigationTimeout
         }).catch(() => {});
 
+        if ([401,403,429,503].includes(reloadResponse?.status())) {
+          console.log('FUTGAL_PROGRESS http '+reloadResponse.status());
+          return {ok:false,url,intentos,blocked:true};
+        }
         await actaPage.waitForTimeout(
           2000 + intento * 900
         );
@@ -2371,6 +2387,8 @@ async function extraerActaRobustaV2(
       const validacion =
         lectura.validacion;
 
+      if (!lectura.okPagina) console.log('FUTGAL_PROGRESS incomplete 1');
+      else if (!validacion?.correcto) console.log('FUTGAL_PROGRESS validation 1');
       intentos.push({
         intento,
         modo,
@@ -2409,11 +2427,13 @@ async function extraerActaRobustaV2(
         await actaPage.screenshot({
           path:
             `errores/acta-J${jornada}-${indice}-${modo}-intento${intento}.png`,
-          fullPage: true
+          fullPage: true,
+          timeout: 3000
         });
       } catch {}
 
     } catch (e) {
+      console.log('FUTGAL_PROGRESS '+(e?.name==='TimeoutError'?'timeout':'navigation')+' 1');
       intentos.push({
         intento,
         modo,
@@ -2436,8 +2456,8 @@ async function extraerActaRobustaV2(
       r => setTimeout(
         r,
         modo === 'recuperacion'
-          ? 4000 * intento
-          : 1800 * intento
+          ? 2000 * intento
+          : (baseline ? 1800 : 1000) * intento
       )
     );
   }
@@ -3134,6 +3154,7 @@ function mapaCheckpointsCalendario(
     const cambiosCalendario = [];
     const pendientesCalendario = [];
     let jornadasConFallback = [];
+    let cachedRounds = 0;
     let nuevasDesdePausa = 0;
 
     function guardarTrabajoCalendario() {
@@ -3159,12 +3180,27 @@ function mapaCheckpointsCalendario(
       );
     }
 
-    // Primera pasada: SIEMPRE intentamos FUTGAL en vivo.
+    // Quick mode may reuse only recently verified, fully reported older rounds.
+    const latestCachedRound = Math.max(0, ...[...fallbackMap.values()].filter(j => j.actaUrls.length > 0).map(j => j.numero));
+    // Open rounds (including postponed games) and all future rounds remain live.
+
     for (
       let esperada = 1;
       esperada <= jornadasEsperadas;
       esperada++
     ) {
+      const cachedRound = fallbackMap.get(esperada);
+      const cachedAge = Date.now() - Date.parse(cachedRound?.fechaLecturaFresca);
+      if (reportSyncMode === 'quick' && esperada < latestCachedRound &&
+          checkpointJornadaValido(cachedRound, esperada, partidosPorJornada) &&
+          new Set(cachedRound.actaUrls).size === partidosPorJornada &&
+          Number.isFinite(cachedAge) && cachedAge >= 0 && cachedAge < 24 * 3600000) {
+        console.log('FUTGAL_PROGRESS calendar '+esperada+'/'+jornadasEsperadas+' cache');
+        cachedRounds++;
+        mapaJornadas.set(esperada, {...cachedRound, origenDatos:'CHECKPOINT_CACHE_VALIDADO'});
+        registrar(`   J${esperada}: calendario completo reciente reutilizado`);
+        continue;
+      }
       registrar(
         `   J${esperada}: lectura FRESCA directa aislada...`
       );
@@ -3243,6 +3279,7 @@ function mapaCheckpointsCalendario(
 
         guardarTrabajoCalendario();
 
+        console.log('FUTGAL_PROGRESS calendar '+esperada+'/'+jornadasEsperadas+' ok');
         nuevasDesdePausa++;
 
         await page.waitForTimeout(
@@ -3264,6 +3301,7 @@ function mapaCheckpointsCalendario(
         }
 
       } else {
+        console.log('FUTGAL_PROGRESS calendar '+esperada+'/'+jornadasEsperadas+' retry');
         const fallback = fallbackMap.get(esperada);
 
         if (
@@ -3355,7 +3393,7 @@ function mapaCheckpointsCalendario(
     );
 
     registrar(
-      `   FASE 1 COMPLETADA: ${jornadasEsperadas - jornadasConFallback.length}/${jornadasEsperadas} jornadas leídas frescas.`
+      `   FASE 1 COMPLETADA: ${jornadasEsperadas - jornadasConFallback.length - cachedRounds}/${jornadasEsperadas} jornadas leídas frescas.`
     );
 
     if (
@@ -3364,6 +3402,48 @@ function mapaCheckpointsCalendario(
       registrar(
         `   AVISO: jornadas usando respaldo: ${jornadasConFallback.join(', ')}`
       );
+    }
+
+    if (process.env.FUTGAL_CALENDAR_ONLY === '1' || process.env.FUTGAL_EXPORT_CALENDAR === '1') {
+      if (!EN_CI) throw new Error('Calendar-only extraction requires CI');
+      const fresh = jornadasCalendario.filter(j=>j.origenDatos==='FUTGAL_FRESCO');
+      // Report availability is a round-selection hint, never a score.
+      const latestReportedRound = Math.max(0,...jornadasCalendario.filter(j=>Array.isArray(j.actaUrls)&&j.actaUrls.length>0).map(j=>Number(j.numero)));
+      if (!Number.isInteger(latestReportedRound)||latestReportedRound>30) throw new Error('Invalid calendar report round');
+      if (!fresh.length) throw new Error('No fresh calendar rounds');
+      guardarJson('calendar-update.json', {
+        extractedAt: calendarioCompleto.fecha,
+        competition: '2026-2027-liga',
+        latestReportedRound,
+        rounds: fresh.map(j=>({numero:j.numero,partidos:j.partidos.map(p=>({
+          local:p.local,visitante:p.visitante,fecha:p.fecha,hora:p.hora,campo:p.campo
+        }))}))
+      });
+      console.log('FUTGAL_PROGRESS calendaronly '+fresh.length);
+      if (process.env.FUTGAL_PUBLISH_CALENDAR === '1') {
+        if (process.env.GITHUB_ACTIONS !== 'true' || process.env.GITHUB_REPOSITORY !== 'fixius19/Dorneda' || process.env.GITHUB_REF !== 'refs/heads/dorneda-v2' || process.env.FUTGAL_CALENDAR_ONLY === '1') throw new Error('Calendar publication not authorized');
+        const {execFileSync} = require('node:child_process');
+        const path = require('node:path');
+        execFileSync(process.execPath, ['scripts/import-calendar.mjs','--apply'], {
+          cwd:path.resolve(__dirname,'../..'), timeout:45000, stdio:'pipe'
+        });
+        console.log('FUTGAL_PROGRESS calendarpublished '+fresh.length);
+        // The latest round with a published report link is independent of downloaded reports.
+        const round = Math.max(1,latestReportedRound);
+        try {
+          execFileSync(process.execPath,['actualizar-clasificacion-oficial.js'],{
+            cwd:__dirname,env:{...process.env,FUTGAL_STANDINGS_ROUND:String(round)},timeout:180000,stdio:'pipe'
+          });
+          const root=path.resolve(__dirname,'../..');
+          fs.copyFileSync(path.join(__dirname,'clasificacion-oficial.json'),path.join(root,'clasificacion-oficial.json'));
+          execFileSync(process.execPath,['scripts/import-standings.mjs','--apply'],{cwd:root,timeout:75000,stdio:'pipe'});
+          console.log('FUTGAL_PROGRESS standingspublished '+round);
+        } catch {
+          console.log('FUTGAL_PROGRESS standingsfailed 1');
+          // Preserve existing standings; continue with report extraction.
+        }
+      }
+      if (process.env.FUTGAL_CALENDAR_ONLY === '1') return;
     }
 
     // ==========================================
@@ -3381,6 +3461,18 @@ function mapaCheckpointsCalendario(
         'checkpoint-actas.json',
         {}
       );
+
+    // Resume an interrupted full verification for at most 24 hours.
+    // The marker is stored in the same private checkpoint as the reports.
+    if (reportSyncMode === 'full') {
+      const previous = cacheActas.__fullVerification?.startedAt;
+      if (Number.isFinite(previous) && previous <= reportSyncStarted &&
+          reportSyncStarted - previous < 24 * 3600000) {
+        reportSyncStarted = previous;
+      }
+      cacheActas.__fullVerification = {startedAt: reportSyncStarted};
+      guardarJson('checkpoint-actas.json', cacheActas);
+    }
 
     const tareas = [];
 
@@ -3407,17 +3499,38 @@ function mapaCheckpointsCalendario(
     }
 
     registrar(
-      `   Actas detectadas en calendario: ${tareas.length}`
+      `   Modo ${reportSyncMode}: actas detectadas en calendario: ${tareas.length}`
     );
 
+    if (process.env.FUTGAL_DIAGNOSTIC === '1') {
+      if (!EN_CI) throw new Error('Diagnostic requires CI');
+      const count = Number(process.env.FUTGAL_DIAGNOSTIC_COUNT || 2);
+      if (![2,8,24].includes(count) || tareas.length < count) throw new Error('Invalid diagnostic sample');
+      const sample = Array.from({length:count},(_,i)=>tareas[Math.round(i*(tareas.length-1)/(count-1))]);
+      let failures=0, consecutive=0;
+      for (let i=0;i<sample.length;i++) {
+        const t=sample[i];
+        for (const mode of count===2?['diagnostic_baseline','diagnostic_optimized']:['diagnostic_optimized']) {
+          const label=mode==='diagnostic_baseline'?'baseline':'optimized';
+          console.log('FUTGAL_PROGRESS '+label+' '+(i+1)+'/'+count);
+          const result=await extraerActaRobustaV2(context,t.url,t.jornada,t.indice,registrar,mode);
+          console.log('FUTGAL_PROGRESS '+label+' '+(i+1)+'/'+count+' '+(result.ok?'ok':'retry'));
+          failures+=Number(!result.ok);consecutive=result.ok?0:consecutive+1;
+          if(result.blocked||consecutive>=4)throw new Error('Source unavailable; diagnostic stopped');
+          await new Promise(resolve=>setTimeout(resolve,consecutive===2?60000:5000));
+        }
+      }
+      console.log('FUTGAL_PROGRESS diagnostic '+count);
+      if(failures)throw new Error('Diagnostic validation failed');
+      return;
+    }
     const ultimaJornadaConActas = Math.max(0, ...tareas.map(t => t.jornada));
     const pendientes = [];
 
-    for (
-      let n = 0;
-      n < tareas.length;
-      n++
-    ) {
+    let nextTask = 0, completedTasks = 0, consecutiveFailures = 0;
+    async function worker() {
+      while (nextTask < tareas.length) {
+        const n = nextTask++;
       const t = tareas[n];
 
       if (
@@ -3428,6 +3541,7 @@ function mapaCheckpointsCalendario(
         registrar(
           `   [${n + 1}/${tareas.length}] J${t.jornada} ACTA ${t.indice}/${t.totalJornada} | CACHE OK`
         );
+        console.log('FUTGAL_PROGRESS reports '+(++completedTasks)+'/'+tareas.length+' cache');
         continue;
       }
 
@@ -3493,11 +3607,23 @@ function mapaCheckpointsCalendario(
         );
       }
 
-      await page.waitForTimeout(
-        1800
-      );
+      console.log('FUTGAL_PROGRESS reports '+(++completedTasks)+'/'+tareas.length+(r.ok?' ok':' retry'));
+      consecutiveFailures = r.ok ? 0 : consecutiveFailures + 1;
+      if (r.blocked || consecutiveFailures >= 4) {
+        console.log('FUTGAL_PROGRESS circuitbreak 1');
+        throw new Error('Official source unavailable; saved checkpoint retained');
+      }
+      if (consecutiveFailures === 2) {
+        console.log('FUTGAL_PROGRESS cooldown 60');
+        await new Promise(resolve => setTimeout(resolve, 60000));
+      } else {
+        await new Promise(resolve => setTimeout(resolve, 1800));
+      }
+      }
     }
+    await worker();
 
+    console.log('FUTGAL_PROGRESS recovery '+pendientes.length);
     // Segunda pasada: separada temporalmente de la primera.
     if (pendientes.length > 0) {
       registrar('');
@@ -3516,6 +3642,7 @@ function mapaCheckpointsCalendario(
       ) {
         const t =
           pendientes[i];
+        console.log('FUTGAL_PROGRESS recovering '+(i+1)+'/'+pendientes.length);
 
         // Refrescamos la sesión de FUTGAL antes de reintentar
         // una acta que había devuelto página vacía.
@@ -3546,6 +3673,7 @@ function mapaCheckpointsCalendario(
             'recuperacion'
           );
 
+        if (r.blocked) throw new Error('Official source restricted during recovery');
         diagnosticoActas.push({
           jornada:
             t.jornada,
@@ -3830,10 +3958,15 @@ function mapaCheckpointsCalendario(
       );
 
     // Never publish a newly dated snapshot if any known report is stale or missing.
+    if (reportSyncMode === 'full' && jornadasConFallback.length) {
+      console.log('FUTGAL_PROGRESS calendarfallback '+jornadasConFallback.length);
+      throw new Error('Full verification requires fresh calendar');
+    }
     const staleReports = tareas.filter(t =>
       !cacheActaReciente(cacheActas[t.url], t.jornada, ultimaJornadaConActas)
     );
     if (staleReports.length) {
+      console.log('FUTGAL_PROGRESS invalid '+staleReports.length);
       throw new Error('Snapshot rejected: ' + staleReports.length + ' stale or missing reports');
     }
 
@@ -3960,6 +4093,10 @@ function mapaCheckpointsCalendario(
     if (
       validacionFinal.todasCorrectas
     ) {
+      if (reportSyncMode === 'full') {
+        delete cacheActas.__fullVerification;
+        guardarJson('checkpoint-actas.json', cacheActas);
+      }
       registrar(
         '   INTEGRACION 10E: VALIDACION OK'
       );
