@@ -2269,11 +2269,17 @@ function cacheActaValida(entry) {
 }
 
 // Cache freshness is separate from structural validity.
+const reportSyncStarted = Date.now();
+const reportSyncMode = process.env.FUTGAL_SYNC_MODE || 'full';
+if (!['quick','full'].includes(reportSyncMode)) throw new Error('Invalid FUTGAL_SYNC_MODE');
 function cacheActaReciente(entry, jornada, ultimaJornada) {
   if (!cacheActaValida(entry) || entry.schemaVersion !== 2) return false;
-  const age = Date.now() - Date.parse(entry.fetchedAt);
-  const ttl = (jornada >= ultimaJornada - 1 ? 24 : 168) * 3600000;
-  return Number.isFinite(age) && age >= 0 && age < ttl;
+  const fetched = Date.parse(entry.fetchedAt);
+  const age = Date.now() - fetched;
+  if (!Number.isFinite(age) || age < 0) return false;
+  if (reportSyncMode === 'full') return fetched >= reportSyncStarted;
+  const ttl = (jornada === ultimaJornada ? 24 : 168) * 3600000;
+  return age < ttl;
 }
 
 async function leerActaEnPagina(actaPage) {
@@ -3407,7 +3413,7 @@ function mapaCheckpointsCalendario(
     }
 
     registrar(
-      `   Actas detectadas en calendario: ${tareas.length}`
+      `   Modo ${reportSyncMode}: actas detectadas en calendario: ${tareas.length}`
     );
 
     const ultimaJornadaConActas = Math.max(0, ...tareas.map(t => t.jornada));
