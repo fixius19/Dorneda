@@ -242,7 +242,7 @@ function detectarPts(rows,calc){
     const stats=['J','G','E','P'];
     const split=select([...prefix,...Array(4).fill('Partidos Casa'),...Array(4).fill('Partidos Fuera'),'Goles','Goles','Últimos','Sanción'],[...sub,...stats,...stats,'F','C','','Puntos'],16);
     const total=select([...prefix,...Array(4).fill('Partidos'),'Últimos','Sanción'],[...sub,...stats,'','Puntos'],10);
-    const integer=(v)=>{if(!/^-?\\d+$/.test(v)||!Number.isSafeInteger(Number(v)))throw new Error('Invalid official integer');return Number(v)};
+    const integer=(v)=>{if(!/^-?\d+$/.test(v)||!Number.isSafeInteger(Number(v)))throw new Error('Invalid official integer');return Number(v)};
     const names=new Map(eqs.map(e=>[norm(e),e]));
     const totals=new Map(total.map(r=>[norm(r[2]),r]));
     const seen=new Set(),positions=new Set();
