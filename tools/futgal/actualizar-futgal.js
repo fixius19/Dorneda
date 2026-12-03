@@ -3401,6 +3401,21 @@ function mapaCheckpointsCalendario(
       );
     }
 
+    if (process.env.FUTGAL_CALENDAR_ONLY === '1') {
+      if (!EN_CI) throw new Error('Calendar-only extraction requires CI');
+      const fresh = jornadasCalendario.filter(j=>j.origenDatos==='FUTGAL_FRESCO');
+      if (!fresh.length) throw new Error('No fresh calendar rounds');
+      guardarJson('calendar-update.json', {
+        extractedAt: calendarioCompleto.fecha,
+        competition: '2026-2027-liga',
+        rounds: fresh.map(j=>({numero:j.numero,partidos:j.partidos.map(p=>({
+          local:p.local,visitante:p.visitante,fecha:p.fecha,hora:p.hora,campo:p.campo
+        }))}))
+      });
+      console.log('FUTGAL_PROGRESS calendaronly '+fresh.length);
+      return;
+    }
+
     // ==========================================
     // FASE 2: ACTAS.
     // A estas alturas ya NO dependemos de seguir
