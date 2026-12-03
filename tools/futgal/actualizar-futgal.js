@@ -3413,6 +3413,15 @@ function mapaCheckpointsCalendario(
         }))}))
       });
       console.log('FUTGAL_PROGRESS calendaronly '+fresh.length);
+      if (process.env.FUTGAL_PUBLISH_CALENDAR === '1') {
+        if (process.env.GITHUB_ACTIONS !== 'true' || process.env.GITHUB_REPOSITORY !== 'fixius19/Dorneda' || process.env.GITHUB_REF !== 'refs/heads/dorneda-v2' || process.env.FUTGAL_CALENDAR_ONLY === '1') throw new Error('Calendar publication not authorized');
+        const {execFileSync} = require('node:child_process');
+        const path = require('node:path');
+        execFileSync(process.execPath, ['scripts/import-calendar.mjs','--apply'], {
+          cwd:path.resolve(__dirname,'../..'), timeout:45000, stdio:'pipe'
+        });
+        console.log('FUTGAL_PROGRESS calendarpublished '+fresh.length);
+      }
       if (process.env.FUTGAL_CALENDAR_ONLY === '1') return;
     }
 
