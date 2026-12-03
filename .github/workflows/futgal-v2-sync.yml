@@ -16,6 +16,10 @@ on:
         description: 'Extract and validate without database access or writes'
         type: boolean
         default: false
+      diagnostic:
+        description: 'Compare two reports without importing (requires benchmark)'
+        type: boolean
+        default: false
       full:
         description: 'Recheck every official report'
         type: boolean
@@ -43,6 +47,9 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: tools/futgal/package-lock.json
+      - name: Reject incompatible inputs
+        if: (inputs.benchmark && inputs.apply) || (inputs.diagnostic && !inputs.benchmark)
+        run: exit 1
       - name: Record start and synchronization mode
         env:
           FULL_REQUESTED: ${{ inputs.full }}
@@ -70,9 +77,18 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: node private-checkpoint.mjs restore
+      - name: Compare original and optimized report navigation
+        if: inputs.diagnostic && inputs.benchmark && !inputs.apply
+        working-directory: tools/futgal
+        env:
+          FUTGAL_DIAGNOSTIC: '1'
+          FUTGAL_SYNC_MODE: full
+        run: |
+          set -o pipefail
+          timeout 12m node actualizar-futgal.js 2>&1 | awk '/^FUTGAL_PROGRESS [a-z]+ [0-9]+(\/[0-9]+)?( (cache|ok|retry))?$/ {print; fflush()}'
       - name: Extract current official reports
         id: extract
-        if: (github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply) || (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'))
+        if: inputs.diagnostic != true && ((github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply) || (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true')))
         working-directory: tools/futgal
         run: |
           set -o pipefail
@@ -96,7 +112,7 @@ jobs:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: node private-checkpoint.mjs save
       - name: Extract current official standings
-        if: (github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply) || (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'))
+        if: inputs.diagnostic != true && ((github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply) || (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true')))
         working-directory: tools/futgal
         run: |
           for attempt in 1 2 3; do
@@ -106,13 +122,13 @@ jobs:
           done
           exit 1
       - name: Stage validated league snapshot
-        if: (github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply) || (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'))
+        if: inputs.diagnostic != true && ((github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply) || (github.ref == 'refs/heads/dorneda-v2' && !inputs.benchmark && ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true')))
         run: |
           cp tools/futgal/competicion.json competicion.json
           cp tools/futgal/clasificacion-oficial.json clasificacion-oficial.json
           node scripts/import-snapshot.mjs
       - name: Benchmark warm cache
-        if: github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply
+        if: github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply && !inputs.diagnostic
         working-directory: tools/futgal
         env:
           FUTGAL_SYNC_MODE: quick
@@ -122,7 +138,7 @@ jobs:
           timeout 15m node actualizar-futgal.js 2>&1 | tee "$RUNNER_TEMP/futgal-warm.log" | awk '/^FUTGAL_PROGRESS [a-z]+ [0-9]+(\/[0-9]+)?( (cache|ok|retry))?$/ {print; fflush()}'
           echo "Warm report extraction: $(( $(date +%s) - started )) seconds" >> "$GITHUB_STEP_SUMMARY"
       - name: Validate warm snapshot
-        if: github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply
+        if: github.event_name == 'workflow_dispatch' && inputs.benchmark && !inputs.apply && !inputs.diagnostic
         run: |
           cp tools/futgal/competicion.json competicion.json
           node scripts/import-snapshot.mjs
