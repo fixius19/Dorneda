@@ -59,7 +59,7 @@ begin
  if not public.is_dorneda_admin() then raise exception 'Forbidden' using errcode='42501'; end if;
  if p_role is null or p_role not in ('staff','viewer','player','club_friend') or p_name is null or length(trim(p_name)) not between 1 and 120 then raise exception 'Invalid account'; end if;
  if not exists(select 1 from auth.users where id=p_user) then raise exception 'Unknown account'; end if;
- insert into public.profiles(id,display_name) values(p_user,trim(p_name));
+ insert into public.profiles(id,display_name) values(p_user,trim(p_name)) on conflict(id) do update set display_name=excluded.display_name;
  insert into public.user_roles(user_id,role) values(p_user,p_role);
 end $function$
 ;
@@ -117,4 +117,18 @@ AS $function$
  select exists(select 1 from public.user_roles where user_id=auth.uid() and role in ('admin','staff','viewer','player','club_friend'));
 $function$
 ;
+create function public.ensure_dorneda_signup_profile() returns trigger language plpgsql security definer set search_path='' as $fn$
+begin insert into public.profiles(id) values(new.id) on conflict(id) do nothing; return new; end;
+$fn$;
+revoke all on function public.ensure_dorneda_signup_profile() from public,anon,authenticated;
+create trigger dorneda_signup_profile after insert on auth.users for each row execute function public.ensure_dorneda_signup_profile();
+insert into public.profiles(id) select id from auth.users on conflict(id) do nothing;
+create or replace function public.update_my_dorneda_profile(p_username text,p_name text) returns void language plpgsql security definer set search_path='' as $fn$
+declare v_user uuid:=auth.uid(); v_username text:=lower(trim(p_username));
+begin
+if v_user is null then raise exception 'Forbidden' using errcode='42501'; end if;
+if v_username is null or v_username !~ '^[a-z0-9_]{3,30}$' or p_name is null or length(trim(p_name)) not between 1 and 120 then raise exception 'Invalid profile'; end if;
+insert into public.profiles(id,display_name,username) values(v_user,trim(p_name),v_username) on conflict(id) do update set display_name=excluded.display_name,username=excluded.username;
+end;
+$fn$;
 commit;
