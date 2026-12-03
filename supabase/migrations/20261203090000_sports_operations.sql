@@ -25,4 +25,9 @@ if tg_op='UPDATE' then if new.match_id<>old.match_id or new.player_id<>old.playe
 if not exists(select 1 from public.matches m where m.id=new.match_id and m.home_score is null and (m.kickoff is null or m.kickoff>now())) then raise exception 'Response closed'; end if;
 new.updated_at=now(); return new; end; $fn$;
 create trigger validate_response before insert or update on public.match_availability for each row execute function public.validate_dorneda_response();
+create function public.dorneda_linkable_accounts() returns table(id uuid,display_name text) language sql stable security definer set search_path='' as $fn$
+select p.id,p.display_name::text from public.profiles p join public.user_roles u on u.user_id=p.id where auth.uid() is not null and public.is_dorneda_staff() and u.role in ('viewer','staff','admin') order by p.display_name;
+$fn$;
+revoke all on function public.dorneda_linkable_accounts() from public,anon,authenticated;
+grant execute on function public.dorneda_linkable_accounts() to authenticated;
 commit;
