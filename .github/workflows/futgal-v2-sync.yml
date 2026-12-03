@@ -1,4 +1,5 @@
 name: FUTGAL v2 isolated synchronization
+run-name: ${{ (github.event_name == 'schedule' || inputs.apply) && 'Sincronización Futgal con escritura' || 'Validación Futgal sin escritura' }}
 on:
   schedule:
     - cron: '0 8,14,20 * * 1'
