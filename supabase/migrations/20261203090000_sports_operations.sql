@@ -16,13 +16,13 @@ create policy own_callup on public.match_callups for select to authenticated usi
 create policy own_response_read on public.match_availability for select to authenticated using(public.is_dorneda_member() and exists(select 1 from public.player_account_links l where l.user_id=(select auth.uid()) and l.player_id=match_availability.player_id));
 create policy own_response_insert on public.match_availability for insert to authenticated with check(public.is_dorneda_member() and exists(select 1 from public.player_account_links l where l.user_id=(select auth.uid()) and l.player_id=match_availability.player_id));
 create policy own_response_update on public.match_availability for update to authenticated using(public.is_dorneda_member() and exists(select 1 from public.player_account_links l where l.user_id=(select auth.uid()) and l.player_id=match_availability.player_id)) with check(public.is_dorneda_member() and exists(select 1 from public.player_account_links l where l.user_id=(select auth.uid()) and l.player_id=match_availability.player_id));
-create function public.validate_dorneda_callup() returns trigger language plpgsql set search_path='' as $ begin
+create function public.validate_dorneda_callup() returns trigger language plpgsql set search_path='' as $fn$ begin
 if not exists(select 1 from public.matches m join public.competitions c on c.id=m.competition_id join public.squads s on s.season_id=c.season_id and s.team_id='3990553' and s.player_id=new.player_id where m.id=new.match_id and '3990553' in (m.home_team_id,m.away_team_id)) then raise exception 'Invalid Dorneda call-up'; end if;
-return new; end $;
+return new; end; $fn$;
 create trigger validate_callup before insert or update on public.match_callups for each row execute function public.validate_dorneda_callup();
-create function public.validate_dorneda_response() returns trigger language plpgsql set search_path='' as $ begin
+create function public.validate_dorneda_response() returns trigger language plpgsql set search_path='' as $fn$ begin
 if tg_op='UPDATE' then if new.match_id<>old.match_id or new.player_id<>old.player_id then raise exception 'Immutable response identity'; end if; end if;
 if not exists(select 1 from public.matches m where m.id=new.match_id and m.home_score is null and (m.kickoff is null or m.kickoff>now())) then raise exception 'Response closed'; end if;
-new.updated_at=now(); return new; end $;
+new.updated_at=now(); return new; end; $fn$;
 create trigger validate_response before insert or update on public.match_availability for each row execute function public.validate_dorneda_response();
 commit;
