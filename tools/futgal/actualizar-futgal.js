@@ -2278,8 +2278,7 @@ function cacheActaReciente(entry, jornada, ultimaJornada) {
   const age = Date.now() - fetched;
   if (!Number.isFinite(age) || age < 0) return false;
   if (reportSyncMode === 'full') return fetched >= reportSyncStarted;
-  const ttl = (jornada === ultimaJornada ? 24 : 168) * 3600000;
-  return age < ttl;
+  return jornada !== ultimaJornada || age < 24 * 3600000;
 }
 
 async function leerActaEnPagina(actaPage) {
@@ -2363,11 +2362,15 @@ async function extraerActaRobustaV2(
           1500 * intento
         );
 
-        await actaPage.reload({
+        const reloadResponse = await actaPage.reload({
           waitUntil: 'domcontentloaded',
           timeout: navigationTimeout
         }).catch(() => {});
 
+        if ([401,403,429,503].includes(reloadResponse?.status())) {
+          console.log('FUTGAL_PROGRESS http '+reloadResponse.status());
+          return {ok:false,url,intentos,blocked:true};
+        }
         await actaPage.waitForTimeout(
           2000 + intento * 900
         );
@@ -3652,6 +3655,7 @@ function mapaCheckpointsCalendario(
             'recuperacion'
           );
 
+        if (r.blocked) throw new Error('Official source restricted during recovery');
         diagnosticoActas.push({
           jornada:
             t.jornada,
