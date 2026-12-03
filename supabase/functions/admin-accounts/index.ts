@@ -52,7 +52,7 @@ Deno.serve(async req=>{
  const result=await caller.rpc("admin_revoke_account",{p_user:b.user_id});
  return result.error?reply(409,{error:"No se pudo retirar el acceso"}):reply(200,{revoked:true});
  }
- if(b.action!=="create"||typeof b.email!=="string"||b.email.length>254||!b.email.includes("@")||typeof b.name!=="string"||b.name.trim().length<1||b.name.trim().length>120||typeof b.password!=="string"||b.password.length<6||b.password.length>1024||!["staff","viewer"].includes(b.role))return reply(400,{error:"Datos no válidos"});
+ if(b.action!=="create"||typeof b.email!=="string"||b.email.length>254||!b.email.includes("@")||typeof b.name!=="string"||b.name.trim().length<1||b.name.trim().length>120||typeof b.password!=="string"||b.password.length<6||b.password.length>1024||!["staff","viewer","player","club_friend"].includes(b.role))return reply(400,{error:"Datos no válidos"});
  const service=createClient(url,secret,{auth});
  const created=await service.auth.admin.createUser({email:b.email.trim(),password:b.password,email_confirm:false});
  if(created.error||!created.data.user)return reply(409,{error:"No se pudo crear la cuenta"});
