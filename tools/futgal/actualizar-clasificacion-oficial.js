@@ -197,7 +197,9 @@ function detectarPts(rows,calc){
     .map(j => Number(j.numero))
     .filter(Number.isFinite);
 
-  const jornadaClasificacion = objetivoRapido ||
+  const requestedRound = process.env.FUTGAL_STANDINGS_ROUND;
+  if(requestedRound && (!EN_CI || !/^(?:[1-9]|[12][0-9]|30)$/.test(requestedRound))) throw new Error('Invalid requested standings round');
+  const jornadaClasificacion = Number(requestedRound) || objetivoRapido ||
     (jornadasConResultados.length
       ? Math.max(...jornadasConResultados)
       : 1);
