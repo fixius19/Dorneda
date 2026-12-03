@@ -4,7 +4,7 @@ import ShirtManager from './ShirtManager.jsx';
 import PlayerMatchday,{Shirt} from './PlayerMatchday.jsx';
 import {MatchAlerts,SportsInsights} from './SportsInsights.jsx';
 import Home,{TeamLabel,MatchSummary} from './Home.jsx';
-import {exportExcel} from './excel.js';
+const exportExcel=(...args)=>import('./excel.js').then(m=>m.exportExcel(...args)).catch(()=>alert('No se pudo exportar el archivo. Inténtalo de nuevo.'));
 import React,{useEffect,useState,lazy,Suspense} from 'react';
 import {createRoot} from 'react-dom/client';
 import {createClient} from '@supabase/supabase-js';
@@ -72,7 +72,7 @@ function Recovery({session,done}){
 }
 function ClubAlerts({db}){
  const [items,I]=useState([]),[error,E]=useState(false);
- useEffect(()=>{let active=true;async function refresh(){const r=await db.from('club_announcements').select('id,title,created_at').order('created_at',{ascending:false}).limit(3);if(active){E(!!r.error);if(!r.error)I(r.data)}}refresh();const timer=setInterval(refresh,60000);window.addEventListener('focus',refresh);return()=>{active=false;clearInterval(timer);window.removeEventListener('focus',refresh)}},[db]);
+ useEffect(()=>{let active=true,pending=false;async function refresh(){if(document.hidden||pending)return;pending=true;try{const r=await db.from('club_announcements').select('id,title,created_at').order('created_at',{ascending:false}).limit(3);if(active){E(!!r.error);if(!r.error)I(r.data)}}catch{if(active)E(true)}finally{pending=false}}refresh();const timer=setInterval(refresh,60000);document.addEventListener('visibilitychange',refresh);return()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh)}},[db]);
  return <section><h2>Últimos comunicados</h2>{error?<p>No se pudieron cargar los avisos.</p>:items.length?items.map(n=><article className="game" key={n.id}><strong>{n.title}</strong><p><small>{new Date(n.created_at).toLocaleString('es-ES',{timeZone:'Europe/Madrid'})} · Consulta la pestaña Club</small></p></article>):<p>No hay comunicados recientes.</p>}</section>
 }
 function InstallApp(){

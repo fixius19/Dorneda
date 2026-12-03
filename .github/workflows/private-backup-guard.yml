@@ -1,0 +1,30 @@
+name: Private backup publication guard
+on:
+  pull_request:
+    branches: [dorneda-v2]
+  push:
+    branches: [dorneda-v2]
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reject added or modified private backup files
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git diff --name-only --diff-filter=ACMRT -z "$BASE" "$HEAD" | python3 -c '
+          import sys, pathlib
+          for p in sys.stdin.buffer.read().split(b"\0"):
+              if not p: continue
+              path = pathlib.PurePosixPath(p.decode())
+              n = path.name.lower()
+              if str(path).lower().startswith("archivos/backups/") or n.startswith(("db_snapshot_", "firestore_backup", "firestore_restored")) or n.endswith((".dump", ".pgdump")) or (n.startswith(".env") and n != ".env.example"):
+                  sys.exit("Private backup or environment file change rejected")
+          '
