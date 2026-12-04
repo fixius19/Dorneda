@@ -47,8 +47,9 @@ jobs:
           SUPABASE_URL: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.apply)) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && secrets.SUPABASE_URL || '' }}
           SUPABASE_SECRET_KEY: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.apply)) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && secrets.SUPABASE_SECRET_KEY || '' }}
         run: |
+          set -o pipefail
           node --test cup-round-window.test.js league-report-cache.test.js
-          node <<'JS'
+          node <<'JS' | tee "$RUNNER_TEMP/futgal-cup.log"
           const {chromium}=require('playwright');
           (async()=>{
             const browser=await chromium.launch({headless:true});
@@ -196,3 +197,4 @@ jobs:
             }
           })().catch(e=>{console.error(e.message);process.exitCode=1});
           JS
+          if [ "$CUP_APPLY" = true ]; then node ../../scripts/save-futgal-metrics.mjs cup "$RUNNER_TEMP/futgal-cup.log"; fi
