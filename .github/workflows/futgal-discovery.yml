@@ -8,6 +8,9 @@ on:
         description: 'Import validated cup snapshot into production'
         type: boolean
         default: false
+  pull_request:
+    branches: [dorneda-v2]
+    paths: ['.github/workflows/futgal-discovery.yml', 'tools/futgal/cup-reports.js', 'tools/futgal/cup-snapshot.js']
   push:
     branches: [dorneda-v2]
     paths: ['.github/workflows/futgal-discovery.yml', 'tools/futgal/cup-reports.js', 'tools/futgal/cup-snapshot.js']
@@ -18,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   discover:
-    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2'
+    if: github.repository == 'fixius19/Dorneda' && (github.ref == 'refs/heads/dorneda-v2' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -78,6 +81,16 @@ jobs:
                     const scores=[...cells[1].querySelectorAll('.wid2_resultado_cerrada')].map(digit);
                     return {home:team(cells[0]),away:team(cells[2]),scores,dateTime:[...cells[1].querySelectorAll('.horario')].map(e=>e.innerText.trim()),report:cells[1].querySelector('a[href*="CodActa"]')?.href||null,status:cells[1].innerText.trim(),venue:tr.nextElementSibling?.querySelector('a[href*="Codigo_Campo"]')?.textContent.trim()||null};
                   }));
+                  // FUTGAL publishes previews with CodActa before an official report exists.
+                  for(const f of fixtures){
+                    if(!f.report)continue;
+                    const u=new URL(f.report);
+                    if(u.origin==='https://www.futgal.es'&&u.pathname==='/pnfg/NPcd/NFG_CmpPrevio'&&/^\d+$/.test(u.searchParams.get('CodActa')||'')){
+                      if(f.scores.length===2&&f.scores.every(Number.isInteger))throw new Error('Completed fixture has only a preview');
+                      console.log(JSON.stringify({label,previewSkipped:u.searchParams.get('CodActa'),home:f.home.name,away:f.away.name}));
+                      f.report=null;
+                    }
+                  }
                   if(round<=3 && fixtures.length===0) throw new Error('No fixture rows extracted');
                   console.log(JSON.stringify({round,count:fixtures.length,completeScores:fixtures.filter(f=>f.scores.length===2&&f.scores.every(Number.isInteger)).length,fixtures}));
                   allFixtures.push(...fixtures.map(f=>({...f,round})));
