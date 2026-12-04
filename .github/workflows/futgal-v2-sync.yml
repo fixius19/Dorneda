@@ -2,7 +2,9 @@ name: FUTGAL v2 isolated synchronization
 run-name: ${{ (github.event_name == 'schedule' || inputs.apply) && 'Sincronización Futgal con escritura' || 'Validación Futgal sin escritura' }}
 on:
   schedule:
-    - cron: '0 8,14,20 * * 1'
+    - cron: '0 8 * * 1'
+      timezone: Europe/Madrid
+    - cron: '0 14,20 * * 1'
       timezone: Europe/Madrid
     - cron: '0 9 * * 2-5'
       timezone: Europe/Madrid
@@ -12,6 +14,10 @@ on:
       timezone: Europe/Madrid
   workflow_dispatch:
     inputs:
+      full_reports:
+        description: 'Refresh all official match reports'
+        type: boolean
+        default: false
       apply:
         description: 'Write to isolated Dorneda Supabase project'
         type: boolean
@@ -56,6 +62,8 @@ jobs:
         id: extract
         if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         working-directory: tools/futgal
+        env:
+          FUTGAL_FULL_REPORT_REFRESH: ${{ (github.event_name == 'schedule' && github.event.schedule == '0 8 * * 1') || inputs.full_reports || false }}
         run: |
           if ! node actualizar-futgal.js > "$RUNNER_TEMP/futgal-extract.log" 2>&1; then
             echo '::error::Official report extraction failed'
