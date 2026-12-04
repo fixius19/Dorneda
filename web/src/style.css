@@ -280,3 +280,10 @@ h2{font-weight:800;letter-spacing:-.035em}
 .admin-nav-group button[aria-pressed=true]{background:#b91c1c;color:white}
 .admin-workspace .game{border-radius:12px;overflow-wrap:anywhere}
 @media(max-width:480px){.admin-workspace .admin-area-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.admin-nav-group{padding:8px}.admin-nav-group button{font-size:.8rem}}
+
+/* Final responsive compatibility pass */
+@media(max-width:899px){.grouped-nav.expanded .nav-extra button.secondary-nav{grid-column:auto;order:0;flex:auto}.grouped-nav .nav-general button{min-width:0}.grouped-nav:not(:has(.more-nav)) .nav-general{flex-basis:100%}}
+.game[data-fixture-result]{border-left-width:4px}.game[data-fixture-result=win]{border-left-color:#18794e}.game[data-fixture-result=loss]{border-left-color:#b91c1c}.game[data-fixture-result=draw]{border-left-color:#8a650d}
+.admin-workspace .game strong{white-space:normal}
+select:focus-visible,summary:focus-visible,textarea:focus-visible{outline:3px solid #bf821d;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
