@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - run: node --test scripts/push-endpoint-policy.test.mjs scripts/push-dry-run.test.mjs scripts/push-frequency.test.mjs
+      - run: node --test scripts/push-endpoint-policy.test.mjs scripts/push-dry-run.test.mjs scripts/push-frequency.test.mjs scripts/push-sender.test.mjs
   concurrency:
     runs-on: ubuntu-latest
     timeout-minutes: 5
