@@ -13,3 +13,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node --test scripts/push-endpoint-policy.test.mjs scripts/push-dry-run.test.mjs scripts/push-frequency.test.mjs
+  concurrency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-test-only
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: local-test-only
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/test-push-concurrency.sh
