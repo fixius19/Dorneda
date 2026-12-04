@@ -1,0 +1,27 @@
+name: Push dependency review
+on:
+  push:
+    branches: [feat/smart-notifications]
+    paths: ['.github/workflows/push-dependency-review.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve and audit candidate
+        run: |
+          mkdir -p "$RUNNER_TEMP/push-review"
+          cd "$RUNNER_TEMP/push-review"
+          npm init -y
+          npm view web-push@3.6.7 version engines dist.integrity
+          npm install --package-lock-only --ignore-scripts --save-exact web-push@3.6.7
+          npm audit --omit=dev --audit-level=moderate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: push-dependency-lock
+          path: ${{ runner.temp }}/push-review/package-lock.json
