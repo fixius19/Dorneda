@@ -269,3 +269,14 @@ h2{font-weight:800;letter-spacing:-.035em}
 .analysis-panel summary{cursor:pointer;font-weight:800;padding:6px;border-left:3px solid var(--club)}
 .analysis-panel[open] summary{margin-bottom:12px}
 @media(max-width:480px){.analysis-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.analysis-kpis article{padding:10px}.analysis-comparisons{grid-template-columns:1fr}}
+
+.admin-heading{padding:18px;border-radius:14px;background:linear-gradient(120deg,#17181d,#510e1d);color:white;margin-bottom:16px}
+.admin-heading h2{margin:0 0 6px}.admin-heading p{margin:0 0 6px;color:#eee}
+.admin-workspace .admin-area-nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px;align-items:start}
+.admin-nav-group{padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);min-width:0}
+.admin-nav-group>small{display:block;text-transform:uppercase;letter-spacing:.07em;font-weight:800;margin-bottom:8px;color:var(--muted)}
+.admin-nav-group>div{display:grid;gap:6px}
+.admin-nav-group button{width:100%;text-align:left;white-space:normal}
+.admin-nav-group button[aria-pressed=true]{background:#b91c1c;color:white}
+.admin-workspace .game{border-radius:12px;overflow-wrap:anywhere}
+@media(max-width:480px){.admin-workspace .admin-area-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.admin-nav-group{padding:8px}.admin-nav-group button{font-size:.8rem}}
