@@ -59,4 +59,4 @@ jobs:
           console.log('Offline encryption passed');
           JS
 
-      - run: node --test attendance.test.mjs
+      - run: node --test attendance.test.mjs supabase.test.mjs
