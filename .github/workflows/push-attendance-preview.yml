@@ -1,0 +1,34 @@
+name: Push attendance preview
+on:
+  workflow_dispatch:
+    inputs:
+      match_id:
+        description: Official match ID
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: dorneda-push-preview
+  cancel-in-progress: false
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/dorneda-v2'
+    runs-on: ubuntu-latest
+    environment: push-preview
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: scripts/push-runtime
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npm audit --omit=dev --audit-level=moderate
+      - run: node run.mjs
+        env:
+          PUSH_MODE: simulation
+          PUSH_MATCH_ID: ${{ inputs.match_id }}
+          PUSH_SUPABASE_KEY: ${{ secrets.PUSH_SUPABASE_KEY }}
