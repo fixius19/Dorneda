@@ -64,3 +64,21 @@ if exists(select 1 from public.push_attendance_candidates('valid')) then raise e
 end $$;
 SQL
 echo 'Attendance filters passed'
+
+psql -v ON_ERROR_STOP=1 -f sql/push-attendance-claim.sql
+psql -v ON_ERROR_STOP=1 <<'SQL'
+truncate public.push_delivery_log;
+insert into public.push_consents values ('00000000-0000-0000-0000-000000000001','attendance');
+do $$ declare s uuid:='00000000-0000-0000-0000-000000000002'; begin
+update public.match_availability set response='available';
+if public.claim_attendance_push(s,repeat('a',64),'valid') then raise exception 'Stale response'; end if;
+update public.match_availability set response='pending';
+update public.user_roles set role='viewer';
+if public.claim_attendance_push(s,repeat('a',64),'valid') then raise exception 'Stale role'; end if;
+update public.user_roles set role='player';
+delete from public.player_account_links;
+if public.claim_attendance_push(s,repeat('a',64),'valid') then raise exception 'Stale link'; end if;
+insert into public.player_account_links values ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000004');
+if not public.claim_attendance_push(s,repeat('a',64),'valid') then raise exception 'Valid claim denied'; end if;
+end $$;
+SQL
