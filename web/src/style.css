@@ -235,3 +235,20 @@ h2{font-weight:800;letter-spacing:-.035em}
 .player-profile-panel>summary{cursor:pointer;font-weight:750}
 .player-profile-panel[open]>summary{margin-bottom:12px}
 @media(max-width:480px){.roster-overview{gap:6px}.roster-overview>div{padding:9px 6px}.roster-overview small{font-size:.7rem}.player-profile-hero{gap:10px;padding-left:10px}.player-profile-hero>svg{width:48px;height:48px}.player-modal>.player-detail{padding:12px}}
+
+.callup-match-banner{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px;border:1px solid var(--line);border-left:4px solid var(--club);border-radius:12px;background:var(--surface)}
+.callup-match-banner p{flex:1;margin:0}
+.callup-list{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+.callup-list .compact-callup{padding:10px;border-left:4px solid transparent;border-bottom-color:var(--line)}
+.callup-list .compact-callup[data-response=available]{border-left-color:#16804b}
+.callup-list .compact-callup[data-response=unavailable]{border-left-color:#c8102e}
+.callup-list .compact-callup[data-response=pending]{border-left-color:#a1a1aa}
+.callup-list .compact-callup[data-selection=starter]{background:var(--soft)}
+.callup-list .compact-switches button.compact-switch{min-height:44px;min-width:44px}
+.tactical-tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.tactical-tools button[aria-pressed=true]{background:#b91c1c;color:white;outline:2px solid currentColor;outline-offset:-4px}
+.tactical-pitch{border-radius:12px;box-shadow:0 6px 20px #0002}
+.tactical-pitch g{cursor:pointer}
+.tactical-reserves{min-width:0}
+.tactical-reserves button{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:480px){.callup-list .compact-callup{padding:8px 4px}.tactical-tools button{flex:1 1 40%}.callup-match-banner button{width:100%}}
