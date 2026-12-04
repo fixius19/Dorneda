@@ -158,3 +158,31 @@ h2{font-weight:800;letter-spacing:-.035em}
 .callup-overview{display:grid;gap:8px;margin:16px 0}.callup-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.callup-metrics>button,.callup-metrics>div{min-width:0;background:#191919;color:white;border:1px solid #555;border-radius:10px;padding:12px 4px;text-align:center}.callup-metrics strong{display:block;font-size:clamp(1.3rem,4vw,2rem);font-variant-numeric:tabular-nums}.callup-metrics small{display:block;color:#ddd;font-size:.75rem;overflow-wrap:anywhere}.callup-metrics button[data-response=available]{border-bottom:3px solid #36b779}.callup-metrics button[data-response=unavailable]{border-bottom:3px solid #e53e4e}.callup-metrics button[data-response=pending]{border-bottom:3px solid #d6a64b}.callup-metrics button[aria-pressed=true]{outline:2px solid #e53e4e;outline-offset:2px}.selection-metrics>div{border-bottom:3px solid #d92335}
 
 .own-form{display:flex;gap:8px;flex-wrap:wrap}.own-form span{padding:10px 18px;border-radius:8px;color:white;font-weight:800;background:#777}.own-form [data-result=V]{background:#18794e}.own-form [data-result=D]{background:#c92335}.own-evolution{display:grid;gap:8px}.own-evolution-row{display:grid;grid-template-columns: minmax(75px,auto) minmax(0,1fr) 42px;gap:8px;align-items:center}.own-goal-bars{display:grid;gap:3px}.own-goal-bars span{display:block;height:8px;background:#18794e;border-radius:3px}.own-goal-bars span+span{background:#c92335}
+
+/* Grouped navigation and responsive workspace */
+.grouped-nav .nav-group{display:flex;flex-direction:column;gap:4px;min-width:0;width:100%}
+.grouped-nav .nav-group-label{font-size:.68rem;text-transform:uppercase;letter-spacing:.11em;font-weight:800;color:var(--muted);padding:10px 8px 4px}
+.grouped-nav .nav-collapse{background:var(--soft);color:var(--ink);font-size:.78rem}
+.grouped-nav button{min-width:0}
+@media(min-width:900px){
+ .grouped-nav{gap:12px}
+ .grouped-nav.compact-nav{width:76px;padding:12px 8px}
+ .grouped-nav.compact-nav .nav-label,.grouped-nav.compact-nav .nav-group-label{display:none}
+ .grouped-nav.compact-nav button{justify-content:center;padding:12px 4px}
+ .grouped-nav.compact-nav+.app-main{margin-left:76px;max-width:calc(100% - 76px)}
+}
+@media(max-width:899px){
+ .grouped-nav{display:flex;flex-wrap:wrap;gap:4px;align-items:end}
+ .grouped-nav .nav-collapse,.grouped-nav .nav-general>.nav-group-label{display:none}
+ .grouped-nav .nav-general{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;order:1}
+ .grouped-nav .nav-extra{display:none}
+ .grouped-nav.expanded .nav-extra{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:0 0 100%;order:0}
+ .grouped-nav.expanded .nav-extra .nav-group-label{grid-column:1/-1}
+ .grouped-nav.expanded .nav-extra button{width:100%;min-height:44px;font-size:.8rem;flex-direction:row;justify-content:flex-start;padding:8px;gap:8px}
+ .grouped-nav .more-nav{flex:0 0 23%;order:2}
+ .grouped-nav.expanded{max-height:70dvh;overflow-y:auto}
+}
+[data-section="Análisis equipo"] details.sports-report{border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:8px 16px;margin:12px 0;box-shadow:var(--shadow)}
+[data-section="Análisis equipo"] details.sports-report>summary{color:var(--ink);border-left:3px solid var(--club);padding-left:12px!important;overflow-wrap:anywhere}
+[data-section="Análisis equipo"] details[open]>summary{border-bottom:1px solid var(--line);margin-bottom:14px}
+@media print{.grouped-nav{display:none!important}.grouped-nav.compact-nav+.app-main{margin:0!important;max-width:none!important}}
