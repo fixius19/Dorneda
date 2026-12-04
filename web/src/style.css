@@ -149,3 +149,6 @@ h2{font-weight:800;letter-spacing:-.035em}
 @media(prefers-reduced-motion:reduce){.loading-panel span{animation:none}}
 @media(max-width:480px){.roster-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.roster-card{padding:10px;font-size:.85rem}.roster-numbers{gap:3px}.roster-numbers>span{padding:5px 2px}.roster-numbers b{font-size:1.1rem}.roster-numbers small{font-size:.65rem}.fixture-grid{grid-template-columns:1fr}}
 @media print{.fixture-grid{display:block}.match-center{background:white!important;color:#111!important}}
+
+/* Matchday countdown */
+.kickoff-countdown{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:360px;margin:16px auto;color:#fff}.kickoff-countdown>div{background:#191919;border:1px solid #ffffff24;border-bottom:3px solid #d92335;border-radius:10px;padding:10px 4px;text-align:center}.kickoff-countdown strong{display:block;font-size:clamp(1.35rem,4vw,2rem);font-variant-numeric:tabular-nums;line-height:1.2}.kickoff-countdown small{display:block;color:#ddd;font-size:.72rem;text-transform:uppercase;letter-spacing:.08em}
