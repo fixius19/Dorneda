@@ -2270,10 +2270,7 @@ function cacheActaValida(entry) {
 
 // Cache freshness is separate from structural validity.
 function cacheActaReciente(entry, jornada, ultimaJornada) {
-  if (!cacheActaValida(entry) || entry.schemaVersion !== 2) return false;
-  const age = Date.now() - Date.parse(entry.fetchedAt);
-  const ttl = (jornada >= ultimaJornada - 1 ? 24 : 168) * 3600000;
-  return Number.isFinite(age) && age >= 0 && age < ttl;
+  return require('./league-report-cache.js').leagueReportFresh(entry,jornada,ultimaJornada,{force:process.env.FUTGAL_FULL_REPORT_REFRESH === 'true'});
 }
 
 async function leerActaEnPagina(actaPage) {

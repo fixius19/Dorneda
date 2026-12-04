@@ -4,6 +4,10 @@ on:
     - cron: '30 10 * * *'
   workflow_dispatch:
     inputs:
+      full_reports:
+        description: 'Refresh all cup reports'
+        type: boolean
+        default: false
       apply:
         description: 'Import validated cup snapshot into production'
         type: boolean
@@ -37,18 +41,33 @@ jobs:
           npx playwright install --with-deps chromium
       - working-directory: tools/futgal
         env:
+          CUP_FULL_REFRESH: ${{ inputs.full_reports || false }}
           CUP_APPLY: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.apply)) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' }}
           CUP_REQUESTED: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.apply)) }}
           SUPABASE_URL: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.apply)) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && secrets.SUPABASE_URL || '' }}
           SUPABASE_SECRET_KEY: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.apply)) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && secrets.SUPABASE_SECRET_KEY || '' }}
         run: |
+          node --test cup-round-window.test.js league-report-cache.test.js
           node <<'JS'
           const {chromium}=require('playwright');
           (async()=>{
             const browser=await chromium.launch({headless:true});
             const allFixtures=[],allReports=new Map();
             const startedAt=Date.now();
+            const {canReuseReport}=require('./cup-round-window.js');
+            const cached={}, nextCache={};
+            let reused=0,downloaded=0;
+            const endpoint=process.env.SUPABASE_URL+'/rest/v1/futgal_checkpoints';
+            const headers={apikey:process.env.SUPABASE_SECRET_KEY,'Content-Type':'application/json'};
             try{
+              if(process.env.CUP_APPLY==='true'){
+                if(process.env.SUPABASE_URL!=='https://vychztxbjsuimpoctlxi.supabase.co'||!process.env.SUPABASE_SECRET_KEY?.startsWith('sb_secret_'))throw Error('Invalid checkpoint target');
+                const res=await fetch(endpoint+'?id=eq.2026-2027-copa1&select=payload',{headers,signal:AbortSignal.timeout(60000)});
+                if(!res.ok)throw Error('Cup checkpoint restore HTTP '+res.status);
+                const rows=await res.json();
+                if(rows.length>1)throw Error('Unexpected cup checkpoint count');
+                Object.assign(cached,rows[0]?.payload?.reports||{});
+              }
               for(const [label,competition,group,round] of [['Copa R1','26991557','26991558',1],['Copa R2','26991557','26991558',2],['Copa R3','26991557','26991558',3],['Copa R4','26991557','26991558',4],['Copa R5','26991557','26991558',5],['Copa R6','26991557','26991558',6]]){
                 const roundStartedAt=Date.now();
                 const page=await browser.newPage();
@@ -96,9 +115,25 @@ jobs:
                   if(round<=3 && fixtures.length===0) throw new Error('No fixture rows extracted');
                   console.log(JSON.stringify({round,count:fixtures.length,completeScores:fixtures.filter(f=>f.scores.length===2&&f.scores.every(Number.isInteger)).length,fixtures}));
                   allFixtures.push(...fixtures.map(f=>({...f,round})));
-                  for(const f of fixtures.filter(f=>f.report)){
+                  const data=await page.evaluate(()=>({title:document.title,backgrounds:[...document.querySelectorAll('[style]')].map(e=>({style:e.getAttribute('style'),title:e.title})).filter(e=>/url\(/i.test(e.style)).slice(0,100),text:document.body.innerText.slice(0,12000),selects:[...document.querySelectorAll('select')].map(s=>({name:s.name,options:[...s.options].map(o=>({value:o.value,text:o.text}))})),images:[...document.images].map(i=>({alt:i.alt,src:i.src})),links:[...document.querySelectorAll('a[href]')].map(a=>({text:a.innerText.trim(),href:a.href})).filter(a=>/CodTemporada|CodCompeticion|CodGrupo/i.test(a.href)).slice(0,80)}));
+                  if(response?.status()!==200 || !data.text.includes('VETERANOS COPA') || new URL(page.url()).searchParams.get('CodJornada')!==String(round)) throw new Error('Invalid official page');
+                  console.log(JSON.stringify({label,status:response?.status(),url:page.url(),...data}));
+                }catch(e){console.error(label,e.message);process.exitCode=1}finally{
+                  await page.close();
+                  console.log(JSON.stringify({label,elapsedMs:Date.now()-roundStartedAt}));
+                }
+              }
+              if(!process.exitCode){
+                const activeRound=Math.max(0,...allFixtures.map(f=>f.round));
+                  for(const f of allFixtures.filter(f=>f.report)){
+                    const round=f.round;
                     const u=new URL(f.report);
                     if(u.origin!=='https://www.futgal.es'||u.pathname!=='/pnfg/NPcd/NFG_CmpPartido'||!/^\d+$/.test(u.searchParams.get('CodActa')||''))throw new Error('Invalid report URL');
+                    const id=u.searchParams.get('CodActa');
+                    if(canReuseReport({round,activeRound,fixture:f,cached:cached[id],force:process.env.CUP_FULL_REFRESH==='true'})){
+                      allReports.set(id,cached[id].acta);nextCache[id]=cached[id];reused++;continue;
+                    }
+                    downloaded++;
                     const p=await browser.newPage();
                     try{
                       const res=await p.goto(u.href,{waitUntil:'domcontentloaded',timeout:45000});
@@ -115,18 +150,24 @@ jobs:
                       if(!scoreMatches)console.error(JSON.stringify({scoreMismatch:u.searchParams.get('CodActa'),calendar:f.scores,report:acta.resultado}));
                       if(!identity||!validation.correcto||!scoreMatches)process.exitCode=1;
                       if(res?.status()!==200)process.exitCode=1;
-                      if(identity&&validation.correcto&&scoreMatches&&res?.status()===200)allReports.set(u.searchParams.get('CodActa'),acta);
+                      if(identity&&validation.correcto&&scoreMatches&&res?.status()===200){allReports.set(id,acta);nextCache[id]={fixture:f,acta};}
                     }finally{await p.close()}
                   }
-                  const data=await page.evaluate(()=>({title:document.title,backgrounds:[...document.querySelectorAll('[style]')].map(e=>({style:e.getAttribute('style'),title:e.title})).filter(e=>/url\(/i.test(e.style)).slice(0,100),text:document.body.innerText.slice(0,12000),selects:[...document.querySelectorAll('select')].map(s=>({name:s.name,options:[...s.options].map(o=>({value:o.value,text:o.text}))})),images:[...document.images].map(i=>({alt:i.alt,src:i.src})),links:[...document.querySelectorAll('a[href]')].map(a=>({text:a.innerText.trim(),href:a.href})).filter(a=>/CodTemporada|CodCompeticion|CodGrupo/i.test(a.href)).slice(0,80)}));
-                  if(response?.status()!==200 || !data.text.includes('VETERANOS COPA') || new URL(page.url()).searchParams.get('CodJornada')!==String(round)) throw new Error('Invalid official page');
-                  console.log(JSON.stringify({label,status:response?.status(),url:page.url(),...data}));
-                }catch(e){console.error(label,e.message);process.exitCode=1}finally{
-                  await page.close();
-                  console.log(JSON.stringify({label,elapsedMs:Date.now()-roundStartedAt}));
+                console.log(JSON.stringify({activeRound,reused,downloaded}));
+                if(process.env.CUP_APPLY!=='true'){
+                  const {isDeepStrictEqual}=require('node:util');
+                  const simulated=new Map();let eligible=0;
+                  for(const fixture of allFixtures.filter(f=>f.report)){
+                    const id=new URL(fixture.report).searchParams.get('CodActa');
+                    const entry=nextCache[id];
+                    if(canReuseReport({round:fixture.round,activeRound,fixture,cached:entry})){
+                      simulated.set(id,entry.acta);eligible++;
+                    }else simulated.set(id,allReports.get(id));
+                  }
+                  if(!isDeepStrictEqual(simulated,allReports))throw Error('Warm checkpoint report mismatch');
+                  console.log(JSON.stringify({warmCheckpointSimulation:true,eligible,remaining:allReports.size-eligible,equivalent:true}));
                 }
-              }
-              if(!process.exitCode){
+                if(process.exitCode)throw Error('Cup report validation failed');
                 const {buildCupSnapshot}=require('./cup-snapshot.js');
                 const {createHash}=require('node:crypto');
                 const league=require('./competicion.json');
@@ -143,6 +184,10 @@ jobs:
                   const result=await res.json();
                   if(result.matches!==snapshot.matches.length||result.reports!==snapshot.reports.length||result.teams!==snapshot.teams.length)throw Error('Unexpected import totals');
                   console.log(JSON.stringify({cupImported:true,...result}));
+                  const payload={reports:nextCache};
+                  if(Buffer.byteLength(JSON.stringify(payload))>20000000)throw Error('Cup checkpoint too large');
+                  const saved=await fetch(endpoint,{method:'POST',headers:{...headers,Prefer:'resolution=merge-duplicates'},body:JSON.stringify({id:'2026-2027-copa1',payload,updated_at:new Date().toISOString()}),signal:AbortSignal.timeout(60000)});
+                  if(!saved.ok)throw Error('Cup checkpoint save HTTP '+saved.status);
                 }
               }
             }finally{
