@@ -1,0 +1,15 @@
+name: Push security
+on:
+  pull_request:
+    branches: [dorneda-v2]
+  push:
+    branches: [feat/smart-notifications]
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test scripts/push-endpoint-policy.test.mjs
