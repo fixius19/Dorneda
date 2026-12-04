@@ -1,0 +1,6 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {allowedPushEndpoint,allowedPushRecipient} from './push-endpoint-policy.mjs';
+test('approved origins',()=>{for(const host of ['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com'])assert.equal(allowedPushEndpoint('https://'+host+'/test'),true)});
+test('reject arbitrary destinations',()=>{for(const url of ['http://fcm.googleapis.com/test','https://127.0.0.1/test','https://169.254.169.254/test','https://fcm.googleapis.com.evil.example/test','https://fcm.googleapis.com@evil.example/test','https://user@fcm.googleapis.com/test','https://fcm.googleapis.com:444/test','https://fcm.googleapis.com/test?redirect=x','https://fcm.googleapis.com/test#x','https://[::1]/test'])assert.equal(allowedPushEndpoint(url),false,url)});
+test('role boundaries',()=>{assert.equal(allowedPushRecipient('pending','fixture'),false);assert.equal(allowedPushRecipient('club_friend','callup'),false);assert.equal(allowedPushRecipient('player','sync'),false);assert.equal(allowedPushRecipient('staff','sync'),false);assert.equal(allowedPushRecipient('admin','sync'),true);assert.equal(allowedPushRecipient('player','attendance'),true);assert.equal(allowedPushRecipient('admin','unknown'),false)});
