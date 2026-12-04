@@ -32,3 +32,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash scripts/test-push-concurrency.sh
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: scripts/push-runtime
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npm audit --omit=dev --audit-level=moderate
+      - run: |
+          node --input-type=module <<'JS'
+          import webPush from 'web-push';
+          import {createECDH,randomBytes} from 'node:crypto';
+          import assert from 'node:assert/strict';
+          const vapid=webPush.generateVAPIDKeys();
+          const client=createECDH('prime256v1');
+          client.generateKeys();
+          const request=webPush.generateRequestDetails({endpoint:'https://fcm.googleapis.com/test',keys:{p256dh:client.getPublicKey().toString('base64url'),auth:randomBytes(16).toString('base64url')}},'Dorneda',{vapidDetails:{subject:'mailto:test@example.invalid',...vapid},TTL:3600});
+          assert.equal(request.method,'POST');
+          assert.ok(request.body.length>7);
+          console.log('Offline encryption passed');
+          JS
