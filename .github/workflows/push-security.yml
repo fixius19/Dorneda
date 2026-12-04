@@ -58,3 +58,5 @@ jobs:
           assert.ok(request.body.length>7);
           console.log('Offline encryption passed');
           JS
+
+      - run: node --test attendance.test.mjs
