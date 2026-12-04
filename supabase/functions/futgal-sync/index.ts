@@ -22,6 +22,13 @@ if(!res.ok)return reply({error:'No se pudo consultar GitHub'},502);
 const runs=(await res.json()).workflow_runs;
 const active=runs.some((r:any)=>r.status!=='completed');
 const last=runs.find((r:any)=>r.conclusion==='success'&&(r.event==='schedule'||r.event==='workflow_dispatch'&&r.display_title==='Sincronización Futgal con escritura'));
+if(body.action==='health'){
+ const history=runs.filter((r:any)=>r.event==='schedule'||r.event==='workflow_dispatch'&&r.display_title==='Sincronización Futgal con escritura').slice(0,20).map((r:any)=>{
+ const start=Date.parse(r.run_started_at),end=Date.parse(r.updated_at);
+ return {id:r.id,status:r.status,conclusion:r.conclusion,startedAt:r.run_started_at,finishedAt:r.status==='completed'?r.updated_at:null,elapsedSeconds:r.status==='completed'&&Number.isFinite(start)&&Number.isFinite(end)&&end>=start?Math.round((end-start)/1000):null};
+ });
+ return reply({active,lastSuccess:last?.updated_at??null,history});
+}
 if(body.action==='status')return reply({active,lastSuccess:last?.updated_at??null});
 if(body.action!=='dispatch')return reply({error:'Invalid action'},400);
 if(active)return reply({error:'Ya existe una sincronización en curso'},409);
