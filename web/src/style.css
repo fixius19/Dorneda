@@ -186,3 +186,17 @@ h2{font-weight:800;letter-spacing:-.035em}
 [data-section="Análisis equipo"] details.sports-report>summary{color:var(--ink);border-left:3px solid var(--club);padding-left:12px!important;overflow-wrap:anywhere}
 [data-section="Análisis equipo"] details[open]>summary{border-bottom:1px solid var(--line);margin-bottom:14px}
 @media print{.grouped-nav{display:none!important}.grouped-nav.compact-nav+.app-main{margin:0!important;max-width:none!important}}
+
+/* Matchday workspace */
+.home-fixtures,.home-overview{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.home-fixtures>section,.home-overview>section{min-width:0}
+.home-overview{margin-top:20px}
+.home-overview-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow)}
+.home-overview-card h2{margin:0 0 12px}
+.home-overview-card .metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,90px),1fr));gap:8px}
+.home-overview-card .metrics article{padding:10px;box-shadow:none}
+.home-overview-card .metrics strong{font-size:clamp(1.3rem,2.2vw,2rem)}
+.home-overview-card .form-run{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.home-shortcuts button{border-left:3px solid var(--club);overflow-wrap:anywhere;white-space:normal}
+@media(min-width:1200px){.home-fixtures{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}.home-overview{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}
+@media(max-width:480px){.home-overview-card{padding:12px}.home-overview-card .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
