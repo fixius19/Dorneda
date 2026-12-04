@@ -11,7 +11,7 @@ export async function sendPushBatch({enabled=false,eventId,loadEvent,loadRecipie
  const category=event.category;
  const eventKey=createHash('sha256').update(JSON.stringify([category,event.id,event.revision])).digest('hex');
  const recipients=await loadRecipients(event);
- if(!Array.isArray(recipients)||recipients.length>500)throw Error('Invalid recipient batch');
+ if(!Array.isArray(recipients)||recipients.length>200)throw Error('Invalid recipient batch');
  for(const r of recipients){
   if(!r||r.authorized!==true||r.optIn!==true||!allowedPushRecipient(r.role,category)||!allowedPushEndpoint(r.endpoint)||typeof r.id!=='string'||!r.id){result.skipped++;continue}
   try{
