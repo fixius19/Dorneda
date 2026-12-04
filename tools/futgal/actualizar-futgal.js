@@ -3409,6 +3409,7 @@ function mapaCheckpointsCalendario(
 
     const ultimaJornadaConActas = Math.max(0, ...tareas.map(t => t.jornada));
     const pendientes = [];
+    const reportMetrics = {reused:0,requested:0,retried:0,validated:0};
 
     for (
       let n = 0;
@@ -3422,6 +3423,7 @@ function mapaCheckpointsCalendario(
           cacheActas[t.url], t.jornada, ultimaJornadaConActas
         )
       ) {
+        reportMetrics.reused++;
         registrar(
           `   [${n + 1}/${tareas.length}] J${t.jornada} ACTA ${t.indice}/${t.totalJornada} | CACHE OK`
         );
@@ -3432,6 +3434,7 @@ function mapaCheckpointsCalendario(
         `   [${n + 1}/${tareas.length}] J${t.jornada} ACTA ${t.indice}/${t.totalJornada}`
       );
 
+      reportMetrics.requested++;
       const r =
         await extraerActaRobustaV2(
           context,
@@ -3533,6 +3536,7 @@ function mapaCheckpointsCalendario(
           `   RECUPERANDO J${t.jornada} ACTA ${t.indice}/${t.totalJornada}`
         );
 
+        reportMetrics.retried++;
         const r =
           await extraerActaRobustaV2(
             context,
@@ -3834,6 +3838,8 @@ function mapaCheckpointsCalendario(
       throw new Error('Snapshot rejected: ' + staleReports.length + ' stale or missing reports');
     }
 
+    reportMetrics.validated = totalActasIntegradas;
+    console.log(JSON.stringify({reportMetrics:true,competition:'league',...reportMetrics,total:tareas.length}));
     const competicion = {
       versionFormato: 2,
       fechaExtraccion:
