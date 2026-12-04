@@ -154,6 +154,19 @@ jobs:
                     }finally{await p.close()}
                   }
                 console.log(JSON.stringify({activeRound,reused,downloaded}));
+                if(process.env.CUP_APPLY!=='true'){
+                  const {isDeepStrictEqual}=require('node:util');
+                  const simulated=new Map();let eligible=0;
+                  for(const fixture of allFixtures.filter(f=>f.report)){
+                    const id=new URL(fixture.report).searchParams.get('CodActa');
+                    const entry=nextCache[id];
+                    if(canReuseReport({round:fixture.round,activeRound,fixture,cached:entry})){
+                      simulated.set(id,entry.acta);eligible++;
+                    }else simulated.set(id,allReports.get(id));
+                  }
+                  if(!isDeepStrictEqual(simulated,allReports))throw Error('Warm checkpoint report mismatch');
+                  console.log(JSON.stringify({warmCheckpointSimulation:true,eligible,remaining:allReports.size-eligible,equivalent:true}));
+                }
                 if(process.exitCode)throw Error('Cup report validation failed');
                 const {buildCupSnapshot}=require('./cup-snapshot.js');
                 const {createHash}=require('node:crypto');
