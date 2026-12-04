@@ -109,6 +109,12 @@ jobs:
       - name: Reject unapproved writes
         if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED != 'true'
         run: exit 1
+      - name: Save aggregate league metrics
+        if: success() && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node scripts/save-futgal-metrics.mjs league "$RUNNER_TEMP/futgal-extract.log" "$SYNC_STARTED"
       - name: Record synchronization duration
         if: always()
         run: |
