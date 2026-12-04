@@ -47,7 +47,7 @@ jobs:
           SUPABASE_URL: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.apply)) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && secrets.SUPABASE_URL || '' }}
           SUPABASE_SECRET_KEY: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.apply)) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && secrets.SUPABASE_SECRET_KEY || '' }}
         run: |
-          node --test cup-round-window.test.js
+          node --test cup-round-window.test.js league-report-cache.test.js
           node <<'JS'
           const {chromium}=require('playwright');
           (async()=>{
