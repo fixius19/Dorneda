@@ -34,3 +34,33 @@ for i in 1 2 3 4 5 6 7 8; do claim 2 "$i" fixture NULL >"$tmp/$i" & pids+=("$!")
 for p in "${pids[@]}"; do wait "$p"; done
 test "$(grep -hxc t "$tmp"/[1-8] | awk '{s+=$1} END{print s}')" = 5
 echo 'Concurrent attendance and daily limit checks passed'
+
+psql -v ON_ERROR_STOP=1 <<'SQL'
+create table public.matches(id text primary key,home_team_id text,away_team_id text,kickoff timestamptz,home_score int,away_score int,status text);
+create table public.player_account_links(user_id uuid,player_id uuid);
+create table public.match_availability(match_id text,player_id uuid,response text);
+grant select on public.matches,public.player_account_links,public.match_availability to service_role;
+insert into public.matches values
+('valid','3990553','other',now()+interval '24 hours',null,null,'PROGRAMADO'),
+('far','3990553','other',now()+interval '72 hours',null,null,'PROGRAMADO'),
+('suspended','3990553','other',now()+interval '24 hours',null,null,'SUSPENDIDO'),
+('foreign','other','another',now()+interval '24 hours',null,null,'PROGRAMADO'),
+('played','3990553','other',now()+interval '24 hours',1,0,'PROGRAMADO');
+insert into public.player_account_links values ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000004');
+SQL
+psql -v ON_ERROR_STOP=1 -f sql/push-attendance-candidates.sql
+psql -v ON_ERROR_STOP=1 <<'SQL'
+do $$ begin
+if (select count(*) from public.push_attendance_candidates('valid'))<>2 then raise exception 'Eligible devices missing'; end if;
+if exists(select 1 from unnest(array['far','suspended','foreign','played','unknown']) m cross join lateral public.push_attendance_candidates(m)) then raise exception 'Ineligible match'; end if;
+insert into public.match_availability values ('valid','00000000-0000-0000-0000-000000000004','available');
+if exists(select 1 from public.push_attendance_candidates('valid')) then raise exception 'Already available'; end if;
+update public.match_availability set response='unavailable';
+if exists(select 1 from public.push_attendance_candidates('valid')) then raise exception 'Already unavailable'; end if;
+update public.match_availability set response='pending';
+if (select count(*) from public.push_attendance_candidates('valid'))<>2 then raise exception 'Pending missing'; end if;
+delete from public.push_consents where category='attendance';
+if exists(select 1 from public.push_attendance_candidates('valid')) then raise exception 'Missing consent'; end if;
+end $$;
+SQL
+echo 'Attendance filters passed'
