@@ -43,7 +43,7 @@ jobs:
         run: echo "SYNC_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - name: Validate snapshot
         run: |
-          node --test scripts/official-kickoff.test.mjs
+          node --test scripts/official-kickoff.test.mjs scripts/league-team-lookup.test.mjs
           node scripts/import-snapshot.mjs
       - name: Install extractor dependencies
         if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
@@ -69,13 +69,6 @@ jobs:
             echo '::error::Official report extraction failed'
             exit 1
           fi
-      - name: Save private checkpoint
-        if: always() && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && steps.extract.outcome != 'skipped' && steps.extract.outcome != 'cancelled'
-        working-directory: tools/futgal
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-        run: node private-checkpoint.mjs save
       - name: Extract current official standings
         if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         working-directory: tools/futgal
@@ -92,6 +85,13 @@ jobs:
           cp tools/futgal/competicion.json competicion.json
           cp tools/futgal/clasificacion-oficial.json clasificacion-oficial.json
           node scripts/import-snapshot.mjs
+      - name: Save private checkpoint
+        if: success() && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && steps.extract.outcome == 'success'
+        working-directory: tools/futgal
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node private-checkpoint.mjs save
       - name: Import validated snapshot
         if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         env:
