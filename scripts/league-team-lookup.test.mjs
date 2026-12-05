@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {teamLookup} from './league-team-lookup.mjs';
+const norm=s=>s.trim().normalize('NFC').toUpperCase();
+const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,24);
+const names=['Xuventude Dorneda','Atlético S.D.','Peña Norte'];
+const lookup=()=>teamLookup(names,norm,hash);
+test('canonical IDs remain unchanged',()=>{assert.equal(lookup().get(norm(names[0])),'3990553');assert.equal(lookup().get(norm(names[1])),'league-'+hash(norm(names[1])));});
+test('accent and punctuation variants resolve to canonical ID',()=>{assert.equal(lookup().get('ATLETICO S D'),lookup().get(norm(names[1])));assert.equal(lookup().get('PENA NORTE'),lookup().get(norm(names[2])));});
+test('unknown team is not guessed',()=>assert.equal(lookup().get('ATLETICO NORTE'),undefined));
+test('ambiguous aliases fail closed',()=>assert.throws(()=>teamLookup(['Peña Norte','Pena Norte'],norm,hash),/Ambiguous team alias/));
+test('aliases cannot increase team count',()=>assert.equal(lookup().size,3));
