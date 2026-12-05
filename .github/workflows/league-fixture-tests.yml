@@ -1,0 +1,20 @@
+name: League fixture regression
+on:
+  pull_request:
+    branches: [dorneda-v2]
+  push:
+    branches: ['fix/league-fixture-validation']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22'
+      - run: node --test scripts/official-kickoff.test.mjs scripts/league-team-lookup.test.mjs
+      - run: node scripts/import-snapshot.mjs
