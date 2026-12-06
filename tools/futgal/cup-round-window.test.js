@@ -3,10 +3,12 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {canReuseReport}=require('./cup-round-window');
 const fixture={report:'https://www.futgal.es/pnfg/NPcd/NFG_CmpPartido?CodActa=123',home:{id:'1'},away:{id:'2'},dateTime:['05-09-2026'],scores:[2,1],status:'Finalizado'};
-const base={round:1,activeRound:3,fixture,cached:{fixture,acta:{resultado:{local:2,visitante:1}}}};
+const base={round:1,activeRound:3,fixture,now:Date.parse('2026-12-06T00:00:00Z'),cached:{fixture,fetchedAt:'2026-12-05T00:00:00Z',acta:{resultado:{local:2,visitante:1}}}};
 test('reuse historical completed report',()=>assert.equal(canReuseReport(base),true));
 test('refresh current and preceding round',()=>{for(const round of [2,3])assert.equal(canReuseReport({...base,round}),false)});
 test('force full refresh',()=>assert.equal(canReuseReport({...base,force:true}),false));
 test('missing checkpoint',()=>assert.equal(canReuseReport({...base,cached:null}),false));
 test('changed score, date or report',()=>{for(const patch of [{scores:[3,1]},{dateTime:['06-09-2026']},{report:'other'}])assert.equal(canReuseReport({...base,fixture:{...fixture,...patch}}),false)});
 test('pending or suspended fixture',()=>{for(const patch of [{scores:[]},{status:'Suspendido'},{status:'Aplazado'}])assert.equal(canReuseReport({...base,fixture:{...fixture,...patch}}),false)});
+
+test('expired, missing or future cache timestamps force refresh',()=>{for(const fetchedAt of ['2026-11-29T00:00:00Z',undefined,'2026-12-07T00:00:00Z'])assert.equal(canReuseReport({...base,cached:{...base.cached,fetchedAt}}),false)});

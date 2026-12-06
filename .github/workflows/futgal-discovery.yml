@@ -1,7 +1,8 @@
 name: Discover official FUTGAL sources
 on:
   schedule:
-    - cron: '30 10 * * *'
+    - cron: '35 11 * * *'
+      timezone: Europe/Madrid
   workflow_dispatch:
     inputs:
       full_reports:
@@ -87,7 +88,8 @@ jobs:
                   }
                   if(!ready)throw new Error('Official competition unavailable after three attempts');
                   await page.locator('select[name="jornada"]').selectOption(String(round),{force:true,timeout:10000});
-                  await page.waitForTimeout(4000);
+                  await page.waitForFunction(expected=>new URL(location.href).searchParams.get('CodJornada')===String(expected)&&document.body?.innerText.includes('VETERANOS COPA')&&document.querySelector('select[name="jornada"]')?.value===String(expected),round,{timeout:30000});
+                  await page.waitForLoadState('load',{timeout:30000});
                   const fixtures=await page.evaluate(()=>[...document.querySelectorAll('tr')].filter(tr=>tr.cells.length===3&&tr.cells[0].querySelector('a[href*="Codigo_Equipo"]')&&tr.cells[2].querySelector('a[href*="Codigo_Equipo"]')).map(tr=>{
                     const cells=tr.cells;
                     const team=cell=>{const a=cell.querySelector('a[href*="Codigo_Equipo"]');return {id:a?new URL(a.href).searchParams.get('Codigo_Equipo'):null,name:a?.textContent.trim(),crest:cell.querySelector('img')?.src||null,qualified:cell.textContent.includes('(Clasificado)')}};
@@ -151,7 +153,7 @@ jobs:
                       if(!scoreMatches)console.error(JSON.stringify({scoreMismatch:u.searchParams.get('CodActa'),calendar:f.scores,report:acta.resultado}));
                       if(!identity||!validation.correcto||!scoreMatches)process.exitCode=1;
                       if(res?.status()!==200)process.exitCode=1;
-                      if(identity&&validation.correcto&&scoreMatches&&res?.status()===200){allReports.set(id,acta);nextCache[id]={fixture:f,acta};}
+                      if(identity&&validation.correcto&&scoreMatches&&res?.status()===200){allReports.set(id,acta);nextCache[id]={fixture:f,acta,fetchedAt:new Date().toISOString()};}
                     }finally{await p.close()}
                   }
                 console.log(JSON.stringify({activeRound,reused,downloaded}));
