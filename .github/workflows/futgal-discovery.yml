@@ -152,7 +152,7 @@ jobs:
                       if(!scoreMatches)console.error(JSON.stringify({scoreMismatch:u.searchParams.get('CodActa'),calendar:f.scores,report:acta.resultado}));
                       if(!identity||!validation.correcto||!scoreMatches)process.exitCode=1;
                       if(res?.status()!==200)process.exitCode=1;
-                      if(identity&&validation.correcto&&scoreMatches&&res?.status()===200){allReports.set(id,acta);nextCache[id]={fixture:f,acta};}
+                      if(identity&&validation.correcto&&scoreMatches&&res?.status()===200){allReports.set(id,acta);nextCache[id]={fixture:f,acta,fetchedAt:new Date().toISOString()};}
                     }finally{await p.close()}
                   }
                 console.log(JSON.stringify({activeRound,reused,downloaded}));
