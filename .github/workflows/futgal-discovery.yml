@@ -88,7 +88,8 @@ jobs:
                   }
                   if(!ready)throw new Error('Official competition unavailable after three attempts');
                   await page.locator('select[name="jornada"]').selectOption(String(round),{force:true,timeout:10000});
-                  await page.waitForTimeout(4000);
+                  await page.waitForFunction(expected=>new URL(location.href).searchParams.get('CodJornada')===String(expected)&&document.body?.innerText.includes('VETERANOS COPA')&&document.querySelector('select[name="jornada"]')?.value===String(expected),round,{timeout:30000});
+                  await page.waitForLoadState('load',{timeout:30000});
                   const fixtures=await page.evaluate(()=>[...document.querySelectorAll('tr')].filter(tr=>tr.cells.length===3&&tr.cells[0].querySelector('a[href*="Codigo_Equipo"]')&&tr.cells[2].querySelector('a[href*="Codigo_Equipo"]')).map(tr=>{
                     const cells=tr.cells;
                     const team=cell=>{const a=cell.querySelector('a[href*="Codigo_Equipo"]');return {id:a?new URL(a.href).searchParams.get('Codigo_Equipo'):null,name:a?.textContent.trim(),crest:cell.querySelector('img')?.src||null,qualified:cell.textContent.includes('(Clasificado)')}};
