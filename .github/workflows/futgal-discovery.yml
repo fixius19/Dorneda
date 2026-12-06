@@ -1,7 +1,8 @@
 name: Discover official FUTGAL sources
 on:
   schedule:
-    - cron: '30 10 * * *'
+    - cron: '35 11 * * *'
+      timezone: Europe/Madrid
   workflow_dispatch:
     inputs:
       full_reports:
