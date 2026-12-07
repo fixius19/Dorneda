@@ -4,9 +4,9 @@ import {allowedPushEndpoint,allowedPushRecipient} from './push-endpoint-policy.m
 // Internal orchestration only. No public endpoint or production transport.
 // Adapter must load current trusted event/recipient data, reject redirects,
 // and use a standard Web Push library. No identifying data in output.
-export async function sendPushBatch({enabled=false,eventId,loadEvent,loadRecipients,claim,transport,removeExpired}){
+export async function sendPushBatch({enabled=false,eventId,loadEvent,loadRecipients,claim,transport,removeExpired,clock=()=>new Date()}){
  const result={sent:0,skipped:0,failed:0,expired:0};
- if(enabled!==true||!withinPushHours())return result;
+ if(enabled!==true||!withinPushHours(clock()))return result;
  const event=await loadEvent(eventId);
  if(!event||event.verified!==true||typeof event.id!=='string'||typeof event.revision!=='string')return result;
  const category=event.category;
@@ -14,7 +14,7 @@ export async function sendPushBatch({enabled=false,eventId,loadEvent,loadRecipie
  const recipients=await loadRecipients(event);
  if(!Array.isArray(recipients)||recipients.length>200)throw Error('Invalid recipient batch');
  for(const r of recipients){
-  if(!withinPushHours())break;
+  if(!withinPushHours(clock()))break;
   if(!r||r.authorized!==true||r.optIn!==true||!allowedPushRecipient(r.role,category)||!allowedPushEndpoint(r.endpoint)||typeof r.id!=='string'||!r.id){result.skipped++;continue}
   try{
    if(await claim({subscriptionId:r.id,eventKey,category,matchId:event.matchId??null})!==true){result.skipped++;continue}
