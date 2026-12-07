@@ -16,10 +16,10 @@ export function createSupabaseAdapter({key,fetchImpl=fetch}){
   if(!Array.isArray(matches)||matches.length>500)throw Error('Invalid match batch');
   return matches;
  },
- async matchEventState(id){
+ async matchEventState(id,scope='all'){
   if(typeof id!=='string'||!id||id.length>200)throw Error('Invalid match');
   const get=(table,select,limit)=>request(table+'?'+new URLSearchParams({select,match_id:'eq.'+id,limit:String(limit)}),{method:'GET'});
-  const [snapshots,locks,calls]=await Promise.all([get('push_match_snapshots','snapshot',2),get('match_callup_locks','closed',2),get('match_callups','player_id,selection',201)]);
+  const [snapshots,locks,calls]=await Promise.all([get('push_match_snapshots','snapshot',2),scope==='official'?Promise.resolve([]):get('match_callup_locks','closed',2),scope==='official'?Promise.resolve([]):get('match_callups','player_id,selection',201)]);
   if(!Array.isArray(snapshots)||snapshots.length>1||!Array.isArray(locks)||locks.length>1||!Array.isArray(calls)||calls.length>200)throw Error('Invalid match state');
   return {previous:snapshots[0]?.snapshot??null,closed:locks[0]?.closed===true,players:calls.filter(c=>['called','starter','bench'].includes(c.selection)).map(c=>c.player_id)};
  },
