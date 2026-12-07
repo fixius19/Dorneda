@@ -15,7 +15,7 @@ export function detectMatchEvents(previous,current,now=new Date()){
   const final=['finalizado','finished'].includes(String(current.status).toLowerCase());
   const wasFinal=['finalizado','finished'].includes(String(previous.status).toLowerCase());
   if(final&&!wasFinal&&Number.isInteger(current.home_score)&&Number.isInteger(current.away_score)&&Number.isFinite(kickoff)&&kickoff<=time&&kickoff>=time-48*3600000)add('result',[current.home_score,current.away_score]);
-  if(dated&&kickoff-time<=2*3600000)add('upcoming',[current.kickoff]);
+  if(dated&&kickoff-time<=4*3600000)add('upcoming',[current.kickoff]);
  }
  return events;
 }
