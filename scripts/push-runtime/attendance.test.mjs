@@ -7,7 +7,7 @@ test('default dry run never claims or sends',async()=>{
  assert.equal(result.eligible,1);
 });
 test('rejected claim never sends',async()=>{
- const result=await runAttendance({matchId:'m',enabled:true,rpc:async(name)=>name==='push_attendance_candidates'?[row]:false,transport:async()=>{throw Error('Unexpected transport')}});
+ const result=await runAttendance({matchId:'m',enabled:true,clock:()=>new Date('2026-12-07T12:00:00Z'),rpc:async(name)=>name==='push_attendance_candidates'?[row]:false,transport:async()=>{throw Error('Unexpected transport')}});
  assert.deepEqual(result,{sent:0,skipped:1,failed:0,expired:0});
 });
 test('oversized batch fails closed',async()=>{
