@@ -1,7 +1,10 @@
 name: Push match events
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '7,37 8-22 * * 1-5'
+      timezone: Europe/Madrid
+    - cron: '7,22,37,52 8-22 * * 0,6'
+      timezone: Europe/Madrid
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,6 +25,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: scripts/push-runtime/package-lock.json
       - run: npm ci --ignore-scripts
       - run: npm audit --omit=dev --audit-level=moderate
       - run: node run-match-events.mjs
