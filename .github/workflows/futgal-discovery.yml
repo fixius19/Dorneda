@@ -140,7 +140,8 @@ jobs:
                     const p=await browser.newPage();
                     try{
                       const res=await p.goto(u.href,{waitUntil:'domcontentloaded',timeout:45000});
-                      await p.waitForTimeout(1500);
+                      await p.waitForLoadState('load',{timeout:30000});
+                      await p.waitForFunction(()=>document.fonts.status==='loaded'&&document.body?.innerText.includes('VETERANOS COPA')&&!!document.querySelector('.row.nova_text .col-sm-push-4 h2.ntype strong'),null,{timeout:30000});
                       const {extraerActa,repararActa,validarActa}=require('./cup-reports.js');
                       const acta=repararActa(await extraerActa(p,round));
                       const validation=validarActa(acta);
