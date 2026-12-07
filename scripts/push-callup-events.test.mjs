@@ -1,0 +1,11 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {detectCallupEvents as detect} from './push-callup-events.mjs';
+const now=new Date('2027-01-09T10:00:00Z');
+const m={id:'m',kickoff:'2027-01-10T10:00:00Z',closed:true,players:['a','b']};
+test('initial closed baseline silent',()=>assert.deepEqual(detect(null,m,now),{events:[],publishedPlayers:['a','b']}));
+test('open draft silent',()=>assert.deepEqual(detect({publishedPlayers:[]},{...m,closed:false},now).events,[]));
+test('first closure sends once per player',()=>assert.deepEqual(detect({publishedPlayers:[]},{...m,players:['a','a','b']},now).events.map(e=>e.revision),['a','b']));
+test('reopen preserves prior recipients',()=>assert.deepEqual(detect({publishedPlayers:['a']},{...m,closed:false},now).publishedPlayers,['a']));
+test('reclose only new players',()=>assert.deepEqual(detect({publishedPlayers:['a']},m,now).events.map(e=>e.revision),['b']));
+test('past match silent',()=>assert.deepEqual(detect({publishedPlayers:[]},{...m,kickoff:'2027-01-01T10:00:00Z'},now).events,[]));
