@@ -1,0 +1,41 @@
+name: Push device test
+on:
+  workflow_dispatch:
+    inputs:
+      device_id:
+        description: Explicitly authorized subscription UUID
+        required: true
+        type: string
+      confirmation:
+        description: Type SEND_ONE_TEST
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: dorneda-push-device-test
+  cancel-in-progress: false
+jobs:
+  test:
+    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2' && inputs.confirmation == 'SEND_ONE_TEST'
+    runs-on: ubuntu-latest
+    environment: push-test
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: scripts/push-runtime
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npm audit --omit=dev --audit-level=moderate
+      - run: node device-test.mjs
+        env:
+          PUSH_DEVICE_ID: ${{ inputs.device_id }}
+          PUSH_CONFIRM: ${{ inputs.confirmation }}
+          PUSH_SUPABASE_KEY: ${{ secrets.PUSH_SUPABASE_KEY }}
+          PUSH_VAPID_PRIVATE_KEY: ${{ secrets.PUSH_VAPID_PRIVATE_KEY }}
+          PUSH_VAPID_PUBLIC_KEY: ${{ vars.PUSH_VAPID_PUBLIC_KEY }}
+          PUSH_VAPID_SUBJECT: ${{ vars.PUSH_VAPID_SUBJECT }}
