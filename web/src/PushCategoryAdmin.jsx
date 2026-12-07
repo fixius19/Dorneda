@@ -1,3 +1,4 @@
+import './push-preferences.css';
 import React,{useEffect,useState} from 'react';
 const categories=[['fixture','Publicación de horario'],['fixture_change','Cambios de horario o campo'],['upcoming','Recordatorio antes del partido'],['result','Resultado final'],['callup','Publicación de convocatoria']];
 export default function PushCategoryAdmin({db,role}){
@@ -10,5 +11,5 @@ export default function PushCategoryAdmin({db,role}){
   catch{setRows(null);setMessage('No se pudo confirmar el cambio. Vuelve a abrir el panel.')}finally{setBusy(false)}
  }
  if(role!=='admin')return null;
- return <section aria-label="Centro de notificaciones"><h3>Centro de notificaciones</h3><p>Control global de avisos. No modifica los consentimientos individuales.</p>{categories.map(([category,label])=><label key={category} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,padding:'12px 0',borderBottom:'1px solid currentColor'}}><span>{label}</span><input type="checkbox" role="switch" checked={rows?.find(x=>x.category===category)?.enabled===true} disabled={busy||!rows} onChange={e=>toggle(category,e.target.checked)} style={{accentColor:'#dc2626'}}/></label>)}{message&&<p role="status">{message}</p>}</section>
+ return <section aria-label="Centro de notificaciones"><h3>Centro de notificaciones</h3><p>Control global de avisos. No modifica los consentimientos individuales.</p>{categories.map(([category,label])=><label key={category} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,padding:'12px 0',borderBottom:'1px solid currentColor'}}><span>{label}</span><input type="checkbox" role="switch" className="push-switch" checked={rows?.find(x=>x.category===category)?.enabled===true} disabled={busy||!rows} onChange={e=>toggle(category,e.target.checked)}/></label>)}{message&&<p role="status">{message}</p>}</section>
 }
