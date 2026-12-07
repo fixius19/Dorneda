@@ -14,3 +14,26 @@ test('closure and venue change persist together',async()=>{
 });
 test('stale snapshot is not reported as saved',async()=>assert.deepEqual(await processMatch({current,previous:null,now,persist:async()=>false}),{saved:false,events:0}));
 test('database failure propagates',async()=>assert.rejects(processMatch({current,previous:null,now,persist:async()=>{throw Error('offline')}}),/offline/));
+
+test('local polling preserves official changes until official synchronization',async()=>{
+ let previous={...current,venue:'B',closed:false,publishedPlayers:[],officialObserved:true,localObserved:true};
+ const persist=async args=>{previous=args.p_next;return true};
+ assert.equal((await processMatch({current,previous,now,scope:'local',persist})).events,1);
+ assert.equal(previous.venue,'B');
+ assert.deepEqual(previous.publishedPlayers,['p']);
+ assert.equal((await processMatch({current,previous,now,scope:'official',persist})).events,1);
+ assert.equal(previous.venue,'A');
+});
+test('official polling does not consume unpublished callup',async()=>{
+ let previous={...current,closed:false,publishedPlayers:[],officialObserved:true,localObserved:true};
+ const persist=async args=>{previous=args.p_next;return true};
+ assert.equal((await processMatch({current,previous,now,scope:'official',persist})).events,0);
+ assert.equal(previous.closed,false);
+ assert.equal((await processMatch({current,previous,now,scope:'local',persist})).events,1);
+});
+test('first observation of either scope remains silent',async()=>{
+ let previous=null;
+ const persist=async args=>{previous=args.p_next;return true};
+ assert.equal((await processMatch({current,previous,now,scope:'official',persist})).events,0);
+ assert.equal((await processMatch({current,previous,now,scope:'local',persist})).events,0);
+});
