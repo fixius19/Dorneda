@@ -131,4 +131,3 @@ jobs:
     uses: ./.github/workflows/push-match-events.yml
     with:
       scope: official
-    secrets: inherit
