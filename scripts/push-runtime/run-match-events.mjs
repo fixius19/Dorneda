@@ -5,13 +5,13 @@ import {runMatchEvent} from './match-events.mjs';
 import {createPushTransport} from '../push-transport.mjs';
 try {
  const scope=process.env.PUSH_MATCH_SCOPE;
- if(!['official','local'].includes(scope))throw Error('Invalid runtime scope');
- const categories=categoriesForScope(scope);
+ if(!['official','local','pending'].includes(scope))throw Error('Invalid runtime scope');
+ const categories=categoriesForScope(scope==='pending'?'official':scope);
  const live=process.env.PUSH_MATCH_MODE==='live'&&process.env.PUSH_MATCH_LIVE==='true';
  if(process.env.PUSH_MATCH_MODE==='live'&&!live)throw Error('Live disabled');
  const adapter=createSupabaseAdapter({key:process.env.PUSH_SUPABASE_KEY});
  const transport=live?createPushTransport({library:webPush,subject:process.env.PUSH_VAPID_SUBJECT,publicKey:process.env.PUSH_VAPID_PUBLIC_KEY,privateKey:process.env.PUSH_VAPID_PRIVATE_KEY}):undefined;
- const now=new Date(),matches=await adapter.matchEventInputs();
+ const now=new Date(),matches=scope==='pending'?[]:await adapter.matchEventInputs();
  let detected=0,conflicts=0;
  for(const match of matches){
   const state=await adapter.matchEventState(match.id);
