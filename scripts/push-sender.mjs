@@ -16,7 +16,8 @@ export async function sendPushBatch({enabled=false,eventId,loadEvent,loadRecipie
   if(!r||r.authorized!==true||r.optIn!==true||!allowedPushRecipient(r.role,category)||!allowedPushEndpoint(r.endpoint)||typeof r.id!=='string'||!r.id){result.skipped++;continue}
   try{
    if(await claim({subscriptionId:r.id,eventKey,category,matchId:event.matchId??null})!==true){result.skipped++;continue}
-   const status=await transport(r,{title:'Dorneda',body:'Tienes novedades. Abre la aplicación para consultarlas.'});
+   const messages={fixture:'Ya está publicado el horario de un partido.',fixture_change:'Hay cambios en el horario o campo de un partido.',upcoming:'Se acerca el próximo partido del Dorneda.',result:'Ya está disponible el resultado de un partido.',callup:'Hay novedades en tu convocatoria. Consulta la aplicación.'};
+   const status=await transport(r,{title:'Dorneda',body:messages[category]||'Tienes novedades. Abre la aplicación para consultarlas.'});
    if(status===404||status===410){await removeExpired(r.id,r.endpoint);result.expired++}
    else if(Number.isInteger(status)&&status>=200&&status<300)result.sent++;
    else result.failed++;
