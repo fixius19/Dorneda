@@ -15,8 +15,8 @@ try {
  let detected=0,conflicts=0;
  for(const match of matches){
   if(scope==='local'&&!(Date.parse(match.kickoff)>now.getTime()))continue;
-  const state=await adapter.matchEventState(match.id,scope);
-  const result=await processMatch({current:{...match,closed:state.closed,players:state.players},previous:state.previous,now,scope,persist:args=>live?adapter.rpc('persist_push_match_events',args):Promise.resolve(true)});
+  const state=await adapter.matchEventState(match.id,'official');
+  const result=await processMatch({current:{...match,closed:state.closed,players:state.players},previous:state.previous,now,scope,persist:args=>live?adapter.rpc('persist_push_match_events',{...args,p_events:args.p_events.filter(e=>e.category!=='callup')}):Promise.resolve(true)});
   detected+=result.events;
   if(!result.saved)conflicts++;
  }
