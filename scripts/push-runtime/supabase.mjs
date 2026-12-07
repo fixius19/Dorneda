@@ -10,6 +10,25 @@ export function createSupabaseAdapter({key,fetchImpl=fetch}){
   try{return await response.json()}catch{throw Error('Invalid database response')}
  }
  return {
+ async matchEventInputs(){
+  const q=new URLSearchParams({select:'id,kickoff,source_time,status,venue,home_score,away_score',or:'(home_team_id.eq.3990553,away_team_id.eq.3990553)',order:'id.asc',limit:'501'});
+  const matches=await request('matches?'+q,{method:'GET'});
+  if(!Array.isArray(matches)||matches.length>500)throw Error('Invalid match batch');
+  return matches;
+ },
+ async matchEventState(id){
+  if(typeof id!=='string'||!id||id.length>200)throw Error('Invalid match');
+  const get=(table,select,limit)=>request(table+'?'+new URLSearchParams({select,match_id:'eq.'+id,limit:String(limit)}),{method:'GET'});
+  const [snapshots,locks,calls]=await Promise.all([get('push_match_snapshots','snapshot',2),get('match_callup_locks','closed',2),get('match_callups','player_id,selection',201)]);
+  if(!Array.isArray(snapshots)||snapshots.length>1||!Array.isArray(locks)||locks.length>1||!Array.isArray(calls)||calls.length>200)throw Error('Invalid match state');
+  return {previous:snapshots[0]?.snapshot??null,closed:locks[0]?.closed===true,players:calls.filter(c=>['called','starter','bench'].includes(c.selection)).map(c=>c.player_id)};
+ },
+ async activeMatchEvents(now=new Date()){
+  const q=new URLSearchParams({select:'id,match_id,category,revision,expires_at',expires_at:'gt.'+now.toISOString(),order:'id.asc',limit:'501'});
+  const rows=await request('push_match_events?'+q,{method:'GET'});
+  if(!Array.isArray(rows)||rows.length>500)throw Error('Invalid event batch');
+  return rows;
+ },
  async upcomingMatches(now=new Date()){
   const q=new URLSearchParams({select:'id,kickoff',or:'(home_team_id.eq.3990553,away_team_id.eq.3990553)',kickoff:'gt.'+now.toISOString(),order:'kickoff.asc',limit:'11'});
   q.append('kickoff','lte.'+new Date(now.getTime()+48*3600000).toISOString());
@@ -18,7 +37,7 @@ export function createSupabaseAdapter({key,fetchImpl=fetch}){
   return [...new Set(rows.map(r=>r.id))];
  },
  rpc(name,args){
-  if(!['push_attendance_candidates','claim_attendance_push'].includes(name))throw Error('RPC not allowed');
+  if(!['push_attendance_candidates','claim_attendance_push','persist_push_match_events','push_match_event_candidates','claim_match_event_push'].includes(name))throw Error('RPC not allowed');
   return request('rpc/'+name,{method:'POST',body:JSON.stringify(args)});
  },
  removeExpired(id,endpoint){
