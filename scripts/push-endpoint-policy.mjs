@@ -7,7 +7,7 @@ export function allowedPushEndpoint(value){
 export function allowedPushRecipient(role,category){
  const member=['player','staff','admin','club_friend','viewer'].includes(role);
  if(!member)return false;
- if(category==='fixture'||category==='upcoming')return true;
+ if(['fixture','fixture_change','upcoming','result'].includes(category))return true;
  if(category==='callup'||category==='attendance')return role==='player';
  if(category==='staff')return role==='staff'||role==='admin';
  return category==='sync'&&role==='admin';
