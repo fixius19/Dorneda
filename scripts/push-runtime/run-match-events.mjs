@@ -6,7 +6,7 @@ import {createPushTransport} from '../push-transport.mjs';
 try {
  const scope=process.env.PUSH_MATCH_SCOPE;
  if(!['official','local','pending'].includes(scope))throw Error('Invalid runtime scope');
- const categories=categoriesForScope(scope==='pending'?'official':scope);
+ const categories=categoriesForScope(scope==='pending'?'all':scope);
  const live=process.env.PUSH_MATCH_MODE==='live'&&process.env.PUSH_MATCH_LIVE==='true';
  if(process.env.PUSH_MATCH_MODE==='live'&&!live)throw Error('Live disabled');
  const adapter=createSupabaseAdapter({key:process.env.PUSH_SUPABASE_KEY});
