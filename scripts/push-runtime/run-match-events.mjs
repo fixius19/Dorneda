@@ -14,7 +14,8 @@ try {
  const now=new Date(),matches=scope==='pending'?[]:await adapter.matchEventInputs();
  let detected=0,conflicts=0;
  for(const match of matches){
-  const state=await adapter.matchEventState(match.id);
+  if(scope==='local'&&!(Date.parse(match.kickoff)>now.getTime()))continue;
+  const state=await adapter.matchEventState(match.id,scope);
   const result=await processMatch({current:{...match,closed:state.closed,players:state.players},previous:state.previous,now,scope,persist:args=>live?adapter.rpc('persist_push_match_events',args):Promise.resolve(true)});
   detected+=result.events;
   if(!result.saved)conflicts++;
