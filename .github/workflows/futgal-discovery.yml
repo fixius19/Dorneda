@@ -54,6 +54,7 @@ jobs:
           const {chromium}=require('playwright');
           (async()=>{
             const browser=await chromium.launch({headless:true});
+            const context=await browser.newContext();
             const allFixtures=[],allReports=new Map();
             const startedAt=Date.now();
             const {canReuseReport}=require('./cup-round-window.js');
@@ -72,7 +73,7 @@ jobs:
               }
               for(const [label,competition,group,round] of [['Copa R1','26991557','26991558',1],['Copa R2','26991557','26991558',2],['Copa R3','26991557','26991558',3],['Copa R4','26991557','26991558',4],['Copa R5','26991557','26991558',5],['Copa R6','26991557','26991558',6]]){
                 const roundStartedAt=Date.now();
-                const page=await browser.newPage();
+                const page=await context.newPage();
                 const url='https://www.futgal.es/pnfg/NPcd/NFG_CmpJornada?cod_primaria=1000120&CodCompeticion='+competition+'&CodGrupo='+group+'&CodTemporada=22&cod_agrupacion=1&Sch_Codigo_Delegacion=1&Sch_Tipo_Juego=1';
                 try{
                   let response,ready=false,direct=false;
@@ -144,7 +145,7 @@ jobs:
                       allReports.set(id,cached[id].acta);nextCache[id]=cached[id];reused++;continue;
                     }
                     downloaded++;
-                    const p=await browser.newPage();
+                    const p=await context.newPage();
                     try{
                       const res=await p.goto(u.href,{waitUntil:'domcontentloaded',timeout:45000});
                       await p.waitForTimeout(1500);
