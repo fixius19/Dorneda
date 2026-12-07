@@ -15,10 +15,10 @@ on:
         default: false
   pull_request:
     branches: [dorneda-v2]
-    paths: ['.github/workflows/futgal-discovery.yml', 'tools/futgal/cup-reports.js', 'tools/futgal/cup-snapshot.js']
+    paths: ['.github/workflows/futgal-discovery.yml', 'tools/futgal/cup-reports.js', 'tools/futgal/cup-snapshot.js', 'tools/futgal/cup-round-window.js', 'tools/futgal/cup-round-window.test.js']
   push:
     branches: [dorneda-v2]
-    paths: ['.github/workflows/futgal-discovery.yml', 'tools/futgal/cup-reports.js', 'tools/futgal/cup-snapshot.js']
+    paths: ['.github/workflows/futgal-discovery.yml', 'tools/futgal/cup-reports.js', 'tools/futgal/cup-snapshot.js', 'tools/futgal/cup-round-window.js', 'tools/futgal/cup-round-window.test.js']
 permissions:
   contents: read
 concurrency:
