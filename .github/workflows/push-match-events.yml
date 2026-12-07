@@ -5,6 +5,11 @@ on:
       timezone: Europe/Madrid
     - cron: '7,22,37,52 8-22 * * 0,6'
       timezone: Europe/Madrid
+  workflow_call:
+    inputs:
+      scope:
+        type: string
+        required: true
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,6 +36,7 @@ jobs:
       - run: npm audit --omit=dev --audit-level=moderate
       - run: node run-match-events.mjs
         env:
+          PUSH_MATCH_SCOPE: ${{ inputs.scope || 'local' }}
           PUSH_MATCH_MODE: ${{ vars.PUSH_MATCH_LIVE == 'true' && 'live' || 'simulation' }}
           PUSH_MATCH_LIVE: ${{ vars.PUSH_MATCH_LIVE }}
           PUSH_SUPABASE_KEY: ${{ secrets.PUSH_SUPABASE_KEY }}
