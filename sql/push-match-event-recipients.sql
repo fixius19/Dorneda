@@ -20,6 +20,13 @@ language sql stable security invoker set search_path='' as $$
  where e.id=p_event and e.expires_at>now()
  and '3990553' in (m.home_team_id,m.away_team_id)
  and (e.category='result' or (m.kickoff>now() and lower(m.status) in ('scheduled','programado')))
+ and case e.category
+ when 'fixture' then m.source_time is not null and m.source_time<>'' and (e.revision::jsonb->>0)::timestamptz=m.kickoff and (e.revision::jsonb->>1) is not distinct from m.venue
+ when 'fixture_change' then m.source_time is not null and m.source_time<>'' and (e.revision::jsonb->>0)::timestamptz=m.kickoff and (e.revision::jsonb->>1) is not distinct from m.venue
+ when 'upcoming' then m.source_time is not null and m.source_time<>'' and (e.revision::jsonb->>0)::timestamptz=m.kickoff and m.kickoff<=now()+interval '4 hours'
+ when 'result' then lower(m.status) in ('finalizado','finished') and (e.revision::jsonb->>0)::integer=m.home_score and (e.revision::jsonb->>1)::integer=m.away_score
+ when 'callup' then true
+ else false end
  and (
  (e.category in ('fixture','fixture_change','upcoming','result') and r.role in ('player','staff','admin','club_friend','viewer'))
  or (e.category='callup' and r.role='player' and exists(
