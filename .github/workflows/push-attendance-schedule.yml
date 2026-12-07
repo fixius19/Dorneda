@@ -1,0 +1,36 @@
+name: Push attendance schedule
+on:
+  schedule:
+    - cron: '15 10,19 * * *'
+      timezone: Europe/Madrid
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dorneda-push-attendance
+  cancel-in-progress: false
+jobs:
+  attendance:
+    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2'
+    runs-on: ubuntu-latest
+    environment: push-test
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: scripts/push-runtime
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npm audit --omit=dev --audit-level=moderate
+      - run: node run.mjs
+        env:
+          PUSH_AUTO_DISCOVER: 'true'
+          PUSH_MODE: ${{ vars.PUSH_ATTENDANCE_LIVE == 'true' && 'live' || 'simulation' }}
+          PUSH_LIVE_ENABLED: ${{ vars.PUSH_ATTENDANCE_LIVE }}
+          PUSH_SUPABASE_KEY: ${{ secrets.PUSH_SUPABASE_KEY }}
+          PUSH_VAPID_PRIVATE_KEY: ${{ secrets.PUSH_VAPID_PRIVATE_KEY }}
+          PUSH_VAPID_PUBLIC_KEY: ${{ vars.PUSH_VAPID_PUBLIC_KEY }}
+          PUSH_VAPID_SUBJECT: ${{ vars.PUSH_VAPID_SUBJECT }}

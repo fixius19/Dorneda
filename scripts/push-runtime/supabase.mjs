@@ -10,6 +10,13 @@ export function createSupabaseAdapter({key,fetchImpl=fetch}){
   try{return await response.json()}catch{throw Error('Invalid database response')}
  }
  return {
+ async upcomingMatches(now=new Date()){
+  const q=new URLSearchParams({select:'id,kickoff',or:'(home_team_id.eq.3990553,away_team_id.eq.3990553)',kickoff:'gt.'+now.toISOString(),order:'kickoff.asc',limit:'11'});
+  q.append('kickoff','lte.'+new Date(now.getTime()+48*3600000).toISOString());
+  const rows=await request('matches?'+q,{method:'GET'});
+  if(!Array.isArray(rows)||rows.length>10||rows.some(r=>typeof r.id!=='string'||!r.id||r.id.length>200||!(Date.parse(r.kickoff)>now.getTime()&&Date.parse(r.kickoff)<=now.getTime()+48*3600000)))throw Error('Invalid fixture batch');
+  return [...new Set(rows.map(r=>r.id))];
+ },
  rpc(name,args){
   if(!['push_attendance_candidates','claim_attendance_push'].includes(name))throw Error('RPC not allowed');
   return request('rpc/'+name,{method:'POST',body:JSON.stringify(args)});
