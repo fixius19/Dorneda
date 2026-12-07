@@ -75,8 +75,14 @@ jobs:
                 const page=await browser.newPage();
                 const url='https://www.futgal.es/pnfg/NPcd/NFG_CmpJornada?cod_primaria=1000120&CodCompeticion='+competition+'&CodGrupo='+group+'&CodTemporada=22&cod_agrupacion=1&Sch_Codigo_Delegacion=1&Sch_Tipo_Juego=1';
                 try{
-                  let response,ready=false;
-                  for(let attempt=1;attempt<=3;attempt++){
+                  let response,ready=false,direct=false;
+                  try {
+                    response=await page.goto(url+'&CodJornada='+round,{waitUntil:'domcontentloaded',timeout:15000});
+                    if(response?.status()!==200)throw Error('Direct round HTTP failure');
+                    await page.waitForFunction(expected=>new URL(location.href).searchParams.get('CodJornada')===String(expected)&&document.body?.innerText.includes('VETERANOS COPA')&&document.querySelector('select[name="jornada"]')?.value===String(expected),round,{timeout:5000});
+                    direct=ready=true;
+                  } catch(e) {console.log(JSON.stringify({label,directFallback:true,error:e.message}));}
+                  for(let attempt=1;!ready&&attempt<=3;attempt++){
                     try{
                       response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
                       await page.waitForFunction(()=>document.body?.innerText.includes('VETERANOS COPA'),null,{timeout:30000});
@@ -87,7 +93,8 @@ jobs:
                     }
                   }
                   if(!ready)throw new Error('Official competition unavailable after three attempts');
-                  await page.locator('select[name="jornada"]').selectOption(String(round),{force:true,timeout:10000});
+                  if(!direct)await page.locator('select[name="jornada"]').selectOption(String(round),{force:true,timeout:10000});
+                  console.log(JSON.stringify({label,directNavigation:direct}));
                   await page.waitForFunction(expected=>new URL(location.href).searchParams.get('CodJornada')===String(expected)&&document.body?.innerText.includes('VETERANOS COPA')&&document.querySelector('select[name="jornada"]')?.value===String(expected),round,{timeout:30000});
                   await page.waitForLoadState('load',{timeout:30000});
                   const fixtures=await page.evaluate(()=>[...document.querySelectorAll('tr')].filter(tr=>tr.cells.length===3&&tr.cells[0].querySelector('a[href*="Codigo_Equipo"]')&&tr.cells[2].querySelector('a[href*="Codigo_Equipo"]')).map(tr=>{
