@@ -8,5 +8,10 @@ self.addEventListener('fetch',event=>{
 });
 
 // Generic notification content: no private player or staff data on lock screens.
-self.addEventListener('push',event=>{event.waitUntil(self.registration.showNotification('Dorneda',{body:'Tienes novedades. Abre la aplicación para consultarlas.',icon:new URL('icon-192.png',self.registration.scope).href,tag:'dorneda-update'}))});
+const allowedBodies=new Set(['Ya está publicado el horario de un partido.','Hay cambios en el horario o campo de un partido.','Se acerca el próximo partido del Dorneda.','Ya está disponible el resultado de un partido.','Hay novedades en tu convocatoria. Consulta la aplicación.']);
+self.addEventListener('push',event=>{
+ let body='Tienes novedades. Abre la aplicación para consultarlas.';
+ try{const data=event.data?.json();if(allowedBodies.has(data?.body))body=data.body}catch{}
+ event.waitUntil(self.registration.showNotification('Dorneda',{body,icon:new URL('icon-192.png',self.registration.scope).href,tag:'dorneda-'+body}));
+});
 self.addEventListener('notificationclick',event=>{event.notification.close();event.waitUntil((async()=>{const scope=self.registration.scope;const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});const existing=windows.find(c=>c.url.startsWith(scope));if(existing)return existing.focus();return self.clients.openWindow(scope)})())});
