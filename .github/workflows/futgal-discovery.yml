@@ -125,9 +125,9 @@ jobs:
                   if(round<=3 && fixtures.length===0) throw new Error('No fixture rows extracted');
                   console.log(JSON.stringify({round,count:fixtures.length,completeScores:fixtures.filter(f=>f.scores.length===2&&f.scores.every(Number.isInteger)).length,fixtures}));
                   allFixtures.push(...fixtures.map(f=>({...f,round})));
-                  const data=await page.evaluate(()=>({title:document.title,backgrounds:[...document.querySelectorAll('[style]')].map(e=>({style:e.getAttribute('style'),title:e.title})).filter(e=>/url\(/i.test(e.style)).slice(0,100),text:document.body.innerText.slice(0,12000),selects:[...document.querySelectorAll('select')].map(s=>({name:s.name,options:[...s.options].map(o=>({value:o.value,text:o.text}))})),images:[...document.images].map(i=>({alt:i.alt,src:i.src})),links:[...document.querySelectorAll('a[href]')].map(a=>({text:a.innerText.trim(),href:a.href})).filter(a=>/CodTemporada|CodCompeticion|CodGrupo/i.test(a.href)).slice(0,80)}));
-                  if(response?.status()!==200 || !data.text.includes('VETERANOS COPA') || new URL(page.url()).searchParams.get('CodJornada')!==String(round)) throw new Error('Invalid official page');
-                  console.log(JSON.stringify({label,status:response?.status(),url:page.url(),...data}));
+                  const validPage=await page.evaluate(()=>document.body.innerText.includes('VETERANOS COPA'));
+                  if(response?.status()!==200 || !validPage || new URL(page.url()).searchParams.get('CodJornada')!==String(round)) throw new Error('Invalid official page');
+                  console.log(JSON.stringify({label,status:response?.status(),url:page.url(),fixtureCount:fixtures.length}));
                 }catch(e){console.error(label,e.message);process.exitCode=1}finally{
                   await page.close();
                   console.log(JSON.stringify({label,elapsedMs:Date.now()-roundStartedAt}));
