@@ -54,6 +54,7 @@ jobs:
           const {chromium}=require('playwright');
           (async()=>{
             const browser=await chromium.launch({headless:true});
+            const context=await browser.newContext();
             const allFixtures=[],allReports=new Map();
             const startedAt=Date.now();
             const {canReuseReport}=require('./cup-round-window.js');
@@ -72,7 +73,7 @@ jobs:
               }
               for(const [label,competition,group,round] of [['Copa R1','26991557','26991558',1],['Copa R2','26991557','26991558',2],['Copa R3','26991557','26991558',3],['Copa R4','26991557','26991558',4],['Copa R5','26991557','26991558',5],['Copa R6','26991557','26991558',6]]){
                 const roundStartedAt=Date.now();
-                const page=await browser.newPage();
+                const page=await context.newPage();
                 const url='https://www.futgal.es/pnfg/NPcd/NFG_CmpJornada?cod_primaria=1000120&CodCompeticion='+competition+'&CodGrupo='+group+'&CodTemporada=22&cod_agrupacion=1&Sch_Codigo_Delegacion=1&Sch_Tipo_Juego=1';
                 try{
                   let response,ready=false,direct=false;
@@ -144,7 +145,9 @@ jobs:
                       allReports.set(id,cached[id].acta);nextCache[id]=cached[id];reused++;continue;
                     }
                     downloaded++;
-                    const p=await browser.newPage();
+                    let accepted=false;
+                    for(let attempt=1;attempt<=2&&!accepted;attempt++){
+                    const p=attempt===1?await context.newPage():await browser.newPage();
                     try{
                       const res=await p.goto(u.href,{waitUntil:'domcontentloaded',timeout:45000});
                       await p.waitForTimeout(1500);
@@ -158,10 +161,11 @@ jobs:
                       const comparable=f.scores.length===2&&f.scores.every(Number.isInteger);
                       const scoreMatches=!comparable||(acta.resultado?.local===f.scores[0]&&acta.resultado?.visitante===f.scores[1]);
                       if(!scoreMatches)console.error(JSON.stringify({scoreMismatch:u.searchParams.get('CodActa'),calendar:f.scores,report:acta.resultado}));
-                      if(!identity||!validation.correcto||!scoreMatches)process.exitCode=1;
-                      if(res?.status()!==200)process.exitCode=1;
-                      if(identity&&validation.correcto&&scoreMatches&&res?.status()===200){allReports.set(id,acta);nextCache[id]={fixture:f,acta,fetchedAt:new Date().toISOString()};}
-                    }finally{await p.close()}
+                      if(identity&&validation.correcto&&scoreMatches&&res?.status()===200){allReports.set(id,acta);nextCache[id]={fixture:f,acta,fetchedAt:new Date().toISOString()};accepted=true;}
+                    }catch(e){console.log(JSON.stringify({reportId:id,attempt,error:e.message}));}finally{await p.close()}
+                    if(!accepted&&attempt===1){console.log(JSON.stringify({reportId:id,isolatedRetry:true}));await new Promise(resolve=>setTimeout(resolve,2000));}
+                    }
+                    if(!accepted)throw Error('Cup report validation failed: '+id);
                   }
                 console.log(JSON.stringify({activeRound,reused,downloaded}));
                 if(process.env.CUP_APPLY!=='true'){
