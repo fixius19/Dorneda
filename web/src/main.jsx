@@ -1,4 +1,4 @@
-import {revokeDevicePush} from './PushPreferences';
+const revokeDevicePush=(...args)=>import('./PushPreferences.jsx').then(m=>m.revokeDevicePush(...args));
 import SyncControl from './SyncControl.jsx';
 import VenueLink from './VenueLink.jsx';
 import ShirtManager from './ShirtManager.jsx';
