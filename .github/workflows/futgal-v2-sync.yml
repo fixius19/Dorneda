@@ -57,6 +57,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          FUTGAL_RECOVERY_ENABLED: ${{ vars.FUTGAL_RECOVERY_ENABLED }}
         run: node private-checkpoint.mjs restore
       - name: Extract current official reports
         id: extract
@@ -67,13 +68,22 @@ jobs:
         run: |
           export FUTGAL_REFRESH_STARTED_MS="$(date +%s%3N)"
           for attempt in 1 2; do
-            if node actualizar-futgal.js > "$RUNNER_TEMP/futgal-extract.log" 2>&1; then exit 0; fi
+            if timeout --signal=TERM --kill-after=10s 15m node actualizar-futgal.js > "$RUNNER_TEMP/futgal-extract.log" 2>&1; then exit 0; fi
             echo "::warning::Official report extraction attempt $attempt failed"
             node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8"); for(const p of [/Snapshot rejected: (\d+) stale or missing reports/, /Calendario incompleto\. Faltan jornadas: ([0-9, ]+)\./, /Actas pendientes: (\d+)/]) {const m=s.match(p);if(m)console.log(m[0]);} if(/TimeoutError|Timeout .* exceeded/.test(s))console.log("Extractor reported a timeout");' "$RUNNER_TEMP/futgal-extract.log"
             if [ "$attempt" -lt 2 ]; then sleep 20; fi
           done
           echo '::error::Official report extraction failed after two attempts'
           exit 1
+      - name: Preserve partial report progress
+        if: failure() && steps.extract.outcome == 'failure' && vars.FUTGAL_RECOVERY_ENABLED == 'true' && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        continue-on-error: true
+        working-directory: tools/futgal
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          FUTGAL_RECOVERY_ENABLED: 'true'
+        run: node private-checkpoint.mjs save-recovery
       - name: Extract current official standings
         if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         working-directory: tools/futgal
