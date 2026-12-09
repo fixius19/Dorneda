@@ -64,7 +64,7 @@ jobs:
         if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         working-directory: tools/futgal
         env:
-          FUTGAL_FULL_REPORT_REFRESH: ${{ (github.event_name == 'schedule' && github.event.schedule == '5 8 * * 1') || inputs.full_reports || false }}
+          FUTGAL_FULL_REPORT_REFRESH: ${{ inputs.full_reports || false }}
         run: |
           export FUTGAL_REFRESH_STARTED_MS="$(date +%s%3N)"
           for attempt in 1 2; do
