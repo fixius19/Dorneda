@@ -2254,6 +2254,26 @@ function guardarJson(ruta, valor) {
   );
 }
 
+
+// Recovery is optional and never publishes sports data.
+let reportsSinceRecovery = 0;
+async function persistRecoveryProgress() {
+  if (process.env.FUTGAL_RECOVERY_ENABLED !== 'true') return;
+  if (++reportsSinceRecovery < 10) return;
+  try {
+    await new Promise((resolve, reject) => {
+      require('node:child_process').execFile(process.execPath,
+        [require('node:path').join(__dirname, 'private-checkpoint.mjs'), 'save-recovery'],
+        {cwd: __dirname, timeout: 65000}, error => error ? reject(error) : resolve());
+    });
+    reportsSinceRecovery = 0;
+    console.log('Private recovery checkpoint saved');
+  } catch {
+    reportsSinceRecovery = 0;
+    console.warn('Private recovery checkpoint unavailable; extraction continues');
+  }
+}
+
 function cacheActaValida(entry) {
   return Boolean(
     entry &&
@@ -3491,6 +3511,7 @@ function mapaCheckpointsCalendario(
           'checkpoint-actas.json',
           cacheActas
         );
+        await persistRecoveryProgress();
 
         registrar(
           `      ${r.acta.local} ${r.acta.resultado.texto} ${r.acta.visitante} | OK`
@@ -3593,6 +3614,7 @@ function mapaCheckpointsCalendario(
             'checkpoint-actas.json',
             cacheActas
           );
+        await persistRecoveryProgress();
 
           registrar(
             `      RECUPERADA: ${r.acta.local} ${r.acta.resultado.texto} ${r.acta.visitante}`
