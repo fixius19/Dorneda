@@ -49,7 +49,7 @@ jobs:
           SUPABASE_SECRET_KEY: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.apply)) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && secrets.SUPABASE_SECRET_KEY || '' }}
         run: |
           set -o pipefail
-          node --test cup-round-window.test.js league-report-cache.test.js
+          node --test cup-round-window.test.js league-report-cache.test.js report-fingerprint.test.js
           node <<'JS' | tee "$RUNNER_TEMP/futgal-cup.log"
           const {chromium}=require('playwright');
           (async()=>{
@@ -160,7 +160,16 @@ jobs:
                       if(!scoreMatches)console.error(JSON.stringify({scoreMismatch:u.searchParams.get('CodActa'),calendar:f.scores,report:acta.resultado}));
                       if(!identity||!validation.correcto||!scoreMatches)process.exitCode=1;
                       if(res?.status()!==200)process.exitCode=1;
-                      if(identity&&validation.correcto&&scoreMatches&&res?.status()===200){allReports.set(id,acta);nextCache[id]={fixture:f,acta,fetchedAt:new Date().toISOString()};}
+                      if(identity&&validation.correcto&&scoreMatches&&res?.status()===200){
+                         const {reportFingerprint}=require('./report-fingerprint.js');
+                         const fingerprint=reportFingerprint(acta);
+                         const previous=cached[id]?.acta;
+                         const unchanged=previous&&reportFingerprint(previous)===fingerprint;
+                         const selected=unchanged?previous:acta;
+                         console.log('CUP_REPORT_CHANGE: '+(unchanged?'unchanged':previous?'modified':'new'));
+                         allReports.set(id,selected);
+                         nextCache[id]={fixture:f,acta:selected,fetchedAt:new Date().toISOString(),fingerprint};
+                       }
                     }finally{await p.close()}
                   }
                 console.log(JSON.stringify({activeRound,reused,downloaded}));
