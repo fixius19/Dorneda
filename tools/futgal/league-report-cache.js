@@ -4,6 +4,9 @@ function leagueReportFresh(entry,round,latest,{now=Date.now(),force=false,refres
  const fetchedAt=Date.parse(entry.fetchedAt);
  if(force&&(!Number.isFinite(refreshStartedAt)||refreshStartedAt<=0||refreshStartedAt>now||fetchedAt<refreshStartedAt))return false;
  const age=now-fetchedAt;
- return Number.isFinite(age)&&age>=0&&age<168*3600000;
+ if(!Number.isFinite(age)||age<0)return false;
+ if(Number.isFinite(refreshStartedAt)&&refreshStartedAt>0&&refreshStartedAt<=now&&fetchedAt>=refreshStartedAt)return true;
+ const stableSince=Date.parse(entry.stableSince);
+ return !force&&Number.isFinite(stableSince)&&stableSince<=fetchedAt&&fetchedAt-stableSince>=15*86400000;
 }
 module.exports={leagueReportFresh};
