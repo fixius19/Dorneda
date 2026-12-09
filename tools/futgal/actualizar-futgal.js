@@ -287,6 +287,7 @@ function extraerPartidosDesdeTexto(texto) {
       fecha,
       hora,
       campo,
+      incidenciaCalendario: lineas.slice(p + 1, j).some(s => /suspend|aplaz|pendiente|cancelad/i.test(s)),
       marcadorCalendario: (() => {
         const markers = lineas.slice(p + 1, i).concat(lineas.slice(i + 1, j - 1)).filter(esLineaMarcador).map(s => /^(\d+)\s*-\s*(\d+)$/.exec(s)).filter(Boolean);
         return markers.length === 1 ? [Number(markers[0][1]), Number(markers[0][2])] : null;
@@ -2321,7 +2322,7 @@ function cacheActaReciente(entry, jornada, ultimaJornada, partidos) {
   const matches = (partidos || []).filter(p => clavePartido(p.local,p.visitante) === clavePartido(entry.acta.local,entry.acta.visitante));
   if (matches.length !== 1) return false;
   const p = matches[0];
-  return p.fecha === entry.acta.fecha && Boolean(p.hora) && p.hora.padStart(5,'0') === String(entry.acta.hora || '').padStart(5,'0') && Array.isArray(p.marcadorCalendario) && p.marcadorCalendario[0] === entry.acta.resultado?.local && p.marcadorCalendario[1] === entry.acta.resultado?.visitante;
+  return p.incidenciaCalendario === false && p.fecha === entry.acta.fecha && Boolean(p.hora) && p.hora.padStart(5,'0') === String(entry.acta.hora || '').padStart(5,'0') && Array.isArray(p.marcadorCalendario) && p.marcadorCalendario[0] === entry.acta.resultado?.local && p.marcadorCalendario[1] === entry.acta.resultado?.visitante;
 }
 
 async function leerActaEnPagina(actaPage) {
