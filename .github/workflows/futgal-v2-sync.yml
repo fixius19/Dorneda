@@ -146,3 +146,23 @@ jobs:
     secrets:
       PUSH_SUPABASE_KEY: ${{ secrets.PUSH_SUPABASE_KEY }}
       PUSH_VAPID_PRIVATE_KEY: ${{ secrets.PUSH_VAPID_PRIVATE_KEY }}
+
+  synchronization-summary:
+    needs: [sync, notify]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Summarize independent outcomes
+        env:
+          SPORTS_RESULT: ${{ needs.sync.result }}
+          PUSH_RESULT: ${{ needs.notify.result }}
+        run: |
+          {
+            echo "## Synchronization outcomes"
+            echo "- Sports: $SPORTS_RESULT"
+            echo "- Notifications: $PUSH_RESULT"
+            if [ "$SPORTS_RESULT" = success ] && [ "$PUSH_RESULT" = failure ]; then
+              echo "Sports completed with notification incidents."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
