@@ -2600,7 +2600,7 @@ async function extraerJornadaDirectaRobusta(
   registrar,
   modo = 'normal'
 ) {
-  const esperas = [700];
+  const esperas = modo === 'probe' ? [700, 1800, 3500] : [700];
 
   const intentos = [];
 
@@ -2625,9 +2625,8 @@ async function extraerJornadaDirectaRobusta(
         const text = document.body?.innerText || '';
         const round = text.match(/\bJornada\s+(\d+)\b/i);
         return new URL(location.href).searchParams.get('CodJornada') === String(expected)
-          && document.querySelector('select[name="jornada"]')?.value === String(expected)
           && Number(round?.[1]) === expected;
-      }, numero, { timeout: 5000 });
+      }, numero, { timeout: modo === 'probe' ? 15000 : 5000 });
 
       const body = await pageJ.locator('body')
         .innerText()
@@ -2809,6 +2808,10 @@ async function extraerJornadaDirectaRobusta(
       } catch {}
 
     } catch (e) {
+      if (modo === 'probe') {
+        const state = await pageJ.evaluate(() => ({bodyLength: document.body?.innerText?.length || 0, selects: document.querySelectorAll('select').length})).catch(() => ({}));
+        console.log('LEAGUE_NAVIGATION '+JSON.stringify({round:numero,attempt:intento,errorType:e?.name || 'Error',...state}));
+      }
       intentos.push({
         intento,
         modo,
@@ -2964,15 +2967,17 @@ function mapaCheckpointsCalendario(
 
   if (process.env.FUTGAL_LEAGUE_READONLY_PROBE === 'true') {
     try {
+      const insufficient = [];
       for (const round of [1, 6, 12]) {
         const result = await extraerJornadaDirectaRobusta(browser, round, 8, () => {}, 'probe');
         if (!result.ok) throw Error('League round probe failed: ' + round);
         const j = result.jornada;
         const scores = j.partidos.filter(p => Array.isArray(p.marcadorCalendario)).length;
         console.log(JSON.stringify({round, fixtures:j.partidos.length, reports:j.actaUrls.length, scores}));
-        if (scores < j.actaUrls.length) throw Error('Calendar score coverage insufficient: ' + round);
+        if (scores < j.actaUrls.length) insufficient.push(round);
         await new Promise(resolve => setTimeout(resolve, 2200));
       }
+      if (insufficient.length) throw Error('Calendar score coverage insufficient: '+insufficient.join(','));
     } catch (error) {
       console.error(error.message);
       process.exitCode = 1;
