@@ -2646,6 +2646,12 @@ async function extraerJornadaDirectaRobusta(
               const m = /^fa-(\d)$/.exec(cls);
               if (m) values.add(Number(m[1]));
             }
+            if (el === root) {
+              for (const script of el.querySelectorAll('script')) {
+                const matches = [...script.textContent.matchAll(/content\s*:\s*["']([0-9]+)["']/gi)];
+                for (const m of matches) values.add(Number(m[1]));
+              }
+            }
             const t = Array.from(el.childNodes).filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
             if (/^\d+$/.test(t)) values.add(Number(t));
           }
