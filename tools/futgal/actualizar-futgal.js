@@ -2321,7 +2321,7 @@ function cacheActaReciente(entry, jornada, ultimaJornada, partidos) {
   const matches = (partidos || []).filter(p => clavePartido(p.local,p.visitante) === clavePartido(entry.acta.local,entry.acta.visitante));
   if (matches.length !== 1) return false;
   const p = matches[0];
-  return p.fecha === entry.acta.fecha && Array.isArray(p.marcadorCalendario) && p.marcadorCalendario[0] === entry.acta.resultado?.local && p.marcadorCalendario[1] === entry.acta.resultado?.visitante;
+  return p.fecha === entry.acta.fecha && Boolean(p.hora) && p.hora.padStart(5,'0') === String(entry.acta.hora || '').padStart(5,'0') && Array.isArray(p.marcadorCalendario) && p.marcadorCalendario[0] === entry.acta.resultado?.local && p.marcadorCalendario[1] === entry.acta.resultado?.visitante;
 }
 
 async function leerActaEnPagina(actaPage) {
