@@ -2606,7 +2606,9 @@ async function extraerJornadaDirectaRobusta(
 
   for (let intento = 1; intento <= esperas.length; intento++) {
     const contextJ = await browser.newContext({
-      viewport: { width: 1440, height: 1000 }
+      viewport: { width: 1440, height: 1000 },
+      locale: 'es-ES',
+      timezoneId: 'Europe/Madrid'
     });
 
     const pageJ = await contextJ.newPage();
@@ -2618,9 +2620,10 @@ async function extraerJornadaDirectaRobusta(
         console.log('LEAGUE_WARMUP '+JSON.stringify({round:numero,attempt:intento,http:warmup?.status() || null}));
         await pageJ.waitForTimeout(2500);
       }
+      // Wait for the main document response independently of secondary resources.
       const response = await pageJ.goto(url, {
-        waitUntil: 'domcontentloaded',
-        timeout: 15000
+        waitUntil: 'commit',
+        timeout: modo === 'probe' ? 45000 : 30000
       });
       if (response?.status() !== 200) throw new Error('Official round HTTP failure');
 
@@ -2631,7 +2634,7 @@ async function extraerJornadaDirectaRobusta(
         const round = text.match(/\bJornada\s+(\d+)\b/i);
         return new URL(location.href).searchParams.get('CodJornada') === String(expected)
           && Number(round?.[1]) === expected;
-      }, numero, { timeout: modo === 'probe' ? 15000 : 5000 });
+      }, numero, { timeout: modo === 'probe' ? 30000 : 15000 });
 
       const body = await pageJ.locator('body')
         .innerText()
