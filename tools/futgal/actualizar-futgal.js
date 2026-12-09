@@ -2634,6 +2634,14 @@ async function extraerJornadaDirectaRobusta(
         .catch(() => '');
 
       const extra = extraerPartidosDesdeTexto(body);
+      if (modo === 'probe') {
+        const diagnostics = await pageJ.evaluate(() => ({
+          digitIcons: document.querySelectorAll('[class*="fa-0"],[class*="fa-1"],[class*="fa-2"],[class*="fa-3"],[class*="fa-4"],[class*="fa-5"],[class*="fa-6"],[class*="fa-7"],[class*="fa-8"],[class*="fa-9"]').length,
+          scoreText: (document.body.innerText.match(/\b\d+\s*-\s*\d+\b/g)||[]).length,
+          scoreContainers: document.querySelectorAll('[class*="resultado"],[class*="marcador"],[class*="score"]').length
+        }));
+        console.log('LEAGUE_SCORE_DIAGNOSTICS '+JSON.stringify(diagnostics));
+      }
 
       const temp = {
         jornada: extra.jornada,
