@@ -2633,6 +2633,48 @@ async function extraerJornadaDirectaRobusta(
         .catch(() => '');
 
       const extra = extraerPartidosDesdeTexto(body);
+      const scoresByFixture = await pageJ.evaluate(fixtures => {
+        const norm = s => String(s || '').replace(/\s+/g,' ').trim().toLowerCase();
+        function digit(root) {
+          const values = new Set();
+          for (const el of [root,...root.querySelectorAll('i,span')]) {
+            for (const pseudo of ['::before','::after']) {
+              const v = getComputedStyle(el,pseudo).content.replace(/^["']|["']$/g,'').trim();
+              if (/^\d+$/.test(v)) values.add(Number(v));
+            }
+            for (const cls of el.classList) {
+              const m = /^fa-(\d)$/.exec(cls);
+              if (m) values.add(Number(m[1]));
+            }
+            const t = Array.from(el.childNodes).filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
+            if (/^\d+$/.test(t)) values.add(Number(t));
+          }
+          return values.size===1 ? [...values][0] : null;
+        }
+        const spans = [...document.querySelectorAll('.wid2_resultado_cerrada')];
+        return fixtures.map(f => {
+          const candidates = new Set();
+          for (const span of spans) {
+            for (let parent=span.parentElement;parent && parent!==document.body;parent=parent.parentElement) {
+              const sides = [...parent.querySelectorAll('.wid2_resultado_cerrada')];
+              if (sides.length>2) break;
+              if (sides.length!==2) continue;
+              const lines = parent.innerText.split(/\r?\n/).map(norm);
+              if (!lines.includes(norm(f.local)) || !lines.includes(norm(f.visitante)) || !lines.includes(norm(f.fecha))) continue;
+              if (lines.indexOf(norm(f.local))>=lines.indexOf(norm(f.visitante))) continue;
+              candidates.add(parent);
+              break;
+            }
+          }
+          if (candidates.size!==1) return null;
+          const parent=[...candidates][0];
+          if (/suspend|aplaz|pendiente|cancelad/i.test(parent.innerText)) return null;
+          const sides=[...parent.querySelectorAll('.wid2_resultado_cerrada')];
+          const scores=sides.map(digit);
+          return scores.every(Number.isInteger) ? scores : null;
+        });
+      },extra.partidos);
+      extra.partidos.forEach((p,i)=>{p.marcadorCalendario=scoresByFixture[i] || null;});
       if (modo === 'probe') {
         const diagnostics = await pageJ.evaluate(() => ({
           digitIcons: document.querySelectorAll('[class*="fa-0"],[class*="fa-1"],[class*="fa-2"],[class*="fa-3"],[class*="fa-4"],[class*="fa-5"],[class*="fa-6"],[class*="fa-7"],[class*="fa-8"],[class*="fa-9"]').length,
