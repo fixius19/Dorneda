@@ -171,7 +171,7 @@ jobs:
                          const fetchedAt=new Date().toISOString();
                          const prior=Date.parse(cached[id]?.stableSince);
                          const last=Date.parse(cached[id]?.fetchedAt);
-                         const stableSince=unchanged&&Number.isFinite(prior)&&prior<=last&&last<=Date.parse(fetchedAt)?cached[id].stableSince:fetchedAt;
+                         const stableSince=unchanged&&Number.isFinite(prior)&&prior<=last&&last<=Date.parse(fetchedAt)&&Date.parse(fetchedAt)-last<=48*3600000?cached[id].stableSince:fetchedAt;
                          nextCache[id]={fixture:f,acta:selected,fetchedAt,fingerprint,stableSince};
                        }
                     }finally{await p.close()}
