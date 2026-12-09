@@ -2637,7 +2637,8 @@ async function extraerJornadaDirectaRobusta(
         const diagnostics = await pageJ.evaluate(() => ({
           digitIcons: document.querySelectorAll('[class*="fa-0"],[class*="fa-1"],[class*="fa-2"],[class*="fa-3"],[class*="fa-4"],[class*="fa-5"],[class*="fa-6"],[class*="fa-7"],[class*="fa-8"],[class*="fa-9"]').length,
           scoreText: (document.body.innerText.match(/\b\d+\s*-\s*\d+\b/g)||[]).length,
-          scoreContainers: document.querySelectorAll('[class*="resultado"],[class*="marcador"],[class*="score"]').length
+          scoreContainers: document.querySelectorAll('[class*="resultado"],[class*="marcador"],[class*="score"]').length,
+          structures: Array.from(document.querySelectorAll('[class*="resultado"],[class*="marcador"],[class*="score"]')).slice(0,40).map(el => ({tag:el.tagName, classes:Array.from(el.classList).filter(x=>/^[a-zA-Z_-][a-zA-Z0-9_-]{0,60}$/.test(x)), children:Array.from(el.children).slice(0,8).map(child=>({tag:child.tagName,classes:Array.from(child.classList).filter(x=>/^[a-zA-Z_-][a-zA-Z0-9_-]{0,60}$/.test(x)),numeric:/^\s*\d+\s*$/.test(child.textContent||''),pseudoDigit:/^["']?\d+["']?$/.test(getComputedStyle(child,'::before').content)}))}))
         }));
         console.log('LEAGUE_SCORE_DIAGNOSTICS '+JSON.stringify(diagnostics));
       }
