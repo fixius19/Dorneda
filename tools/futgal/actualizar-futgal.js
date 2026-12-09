@@ -2613,6 +2613,11 @@ async function extraerJornadaDirectaRobusta(
     const url = urlJornadaDirecta(numero);
 
     try {
+      if (modo === 'probe' && intento > 1) {
+        const warmup = await pageJ.goto('https://www.futgal.es/pnfg/NPortada', {waitUntil:'domcontentloaded',timeout:30000});
+        console.log('LEAGUE_WARMUP '+JSON.stringify({round:numero,attempt:intento,http:warmup?.status() || null}));
+        await pageJ.waitForTimeout(2500);
+      }
       const response = await pageJ.goto(url, {
         waitUntil: 'domcontentloaded',
         timeout: 15000
