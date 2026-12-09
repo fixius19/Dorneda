@@ -286,7 +286,11 @@ function extraerPartidosDesdeTexto(texto) {
       visitante,
       fecha,
       hora,
-      campo
+      campo,
+      marcadorCalendario: (() => {
+        const markers = lineas.slice(p + 1, i).concat(lineas.slice(i + 1, j - 1)).filter(esLineaMarcador).map(s => /^(\d+)\s*-\s*(\d+)$/.exec(s)).filter(Boolean);
+        return markers.length === 1 ? [Number(markers[0][1]), Number(markers[0][2])] : null;
+      })()
     });
   }
 
@@ -2309,9 +2313,15 @@ function cacheActaValida(entry) {
 
 // Cache freshness is separate from structural validity.
 const refreshStartedAt = Number(process.env.FUTGAL_REFRESH_STARTED_MS || Date.now());
-function cacheActaReciente(entry, jornada, ultimaJornada) {
+function cacheActaReciente(entry, jornada, ultimaJornada, partidos) {
   const force = process.env.FUTGAL_FULL_REPORT_REFRESH === 'true';
-  return require('./league-report-cache.js').leagueReportFresh(entry,jornada,ultimaJornada,{force,refreshStartedAt});
+  const fresh = require('./league-report-cache.js').leagueReportFresh(entry,jornada,ultimaJornada,{force,refreshStartedAt});
+  if (!fresh) return false;
+  if (Date.parse(entry.fetchedAt) >= refreshStartedAt) return true;
+  const matches = (partidos || []).filter(p => clavePartido(p.local,p.visitante) === clavePartido(entry.acta.local,entry.acta.visitante));
+  if (matches.length !== 1) return false;
+  const p = matches[0];
+  return p.fecha === entry.acta.fecha && Array.isArray(p.marcadorCalendario) && p.marcadorCalendario[0] === entry.acta.resultado?.local && p.marcadorCalendario[1] === entry.acta.resultado?.visitante;
 }
 
 async function leerActaEnPagina(actaPage) {
@@ -3447,7 +3457,8 @@ function mapaCheckpointsCalendario(
           totalJornada:
             j.actaUrls.length,
           url:
-            j.actaUrls[i]
+            j.actaUrls[i],
+          partidos: j.partidos
         });
       }
     }
@@ -3469,7 +3480,7 @@ function mapaCheckpointsCalendario(
 
       if (
         cacheActaReciente(
-          cacheActas[t.url], t.jornada, ultimaJornadaConActas
+          cacheActas[t.url], t.jornada, ultimaJornadaConActas, t.partidos
         )
       ) {
         reportMetrics.reused++;
@@ -3855,7 +3866,7 @@ function mapaCheckpointsCalendario(
 
     // Never publish a newly dated snapshot if any known report is stale or missing.
     const staleReports = tareas.filter(t =>
-      !cacheActaReciente(cacheActas[t.url], t.jornada, ultimaJornadaConActas)
+      !cacheActaReciente(cacheActas[t.url], t.jornada, ultimaJornadaConActas, t.partidos)
     );
     if (staleReports.length) {
       throw new Error('Snapshot rejected: ' + staleReports.length + ' stale or missing reports');
