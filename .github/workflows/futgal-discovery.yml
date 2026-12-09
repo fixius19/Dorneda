@@ -213,3 +213,6 @@ jobs:
     uses: ./.github/workflows/push-match-events.yml
     with:
       scope: official
+    secrets:
+      PUSH_SUPABASE_KEY: ${{ secrets.PUSH_SUPABASE_KEY }}
+      PUSH_VAPID_PRIVATE_KEY: ${{ secrets.PUSH_VAPID_PRIVATE_KEY }}
