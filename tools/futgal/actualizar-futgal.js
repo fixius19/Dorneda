@@ -2954,6 +2954,24 @@ function mapaCheckpointsCalendario(
       launchOptions
     );
 
+  if (process.env.FUTGAL_LEAGUE_READONLY_PROBE === 'true') {
+    try {
+      for (const round of [1, 6, 12]) {
+        const result = await extraerJornadaDirectaRobusta(browser, round, 8, () => {}, 'probe');
+        if (!result.ok) throw Error('League round probe failed: ' + round);
+        const j = result.jornada;
+        const scores = j.partidos.filter(p => Array.isArray(p.marcadorCalendario)).length;
+        console.log(JSON.stringify({round, fixtures:j.partidos.length, reports:j.actaUrls.length, scores}));
+        if (scores < j.actaUrls.length) throw Error('Calendar score coverage insufficient: ' + round);
+        await new Promise(resolve => setTimeout(resolve, 2200));
+      }
+    } catch (error) {
+      console.error(error.message);
+      process.exitCode = 1;
+    } finally { await browser.close(); }
+    return;
+  }
+
   const context =
     await browser.newContext({
       viewport: {
