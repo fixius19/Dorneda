@@ -2328,19 +2328,17 @@ async function extraerActaRobustaV2(
       await context.newPage();
 
     try {
-      await actaPage.goto(url, {
+      const response = await actaPage.goto(url, {
         waitUntil: 'domcontentloaded',
         timeout: 60000
       });
 
-      await actaPage.waitForTimeout(
-        plan[intento - 1]
-      );
-
-      let lectura =
-        await leerActaEnPagina(
-          actaPage
-        );
+      if (response?.status() !== 200) throw new Error('Official report HTTP failure');
+      let lectura = await leerActaEnPagina(actaPage);
+      if (!lectura.okPagina || !lectura.validacion?.correcto) {
+        await actaPage.waitForTimeout(plan[intento - 1]);
+        lectura = await leerActaEnPagina(actaPage);
+      }
 
       // Si FUTGAL devolvió una página vacía/incompleta,
       // hacemos una recarga dentro del mismo intento antes de rendirnos.
@@ -2349,10 +2347,11 @@ async function extraerActaRobustaV2(
           1500 * intento
         );
 
-        await actaPage.reload({
+        const reloadResponse = await actaPage.reload({
           waitUntil: 'domcontentloaded',
           timeout: 60000
-        }).catch(() => {});
+        });
+        if (reloadResponse?.status() !== 200) throw new Error('Official report reload HTTP failure');
 
         await actaPage.waitForTimeout(
           2000 + intento * 900
@@ -2431,7 +2430,7 @@ async function extraerActaRobustaV2(
       `         reintento ACTA ${intento}/${plan.length} (${modo})...`
     );
 
-    await new Promise(
+    if (intento < plan.length) await new Promise(
       r => setTimeout(
         r,
         modo === 'recuperacion'
