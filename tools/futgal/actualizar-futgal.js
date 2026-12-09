@@ -2274,6 +2274,21 @@ async function persistRecoveryProgress() {
   }
 }
 
+function actualizarActaCache(previous, target, result, fuente, registrar) {
+  const {reportFingerprint} = require('./report-fingerprint');
+  const fingerprint = reportFingerprint(result.acta);
+  const comparable = cacheActaValida(previous) && previous.acta.jornada === target.jornada;
+  const unchanged = comparable && reportFingerprint(previous.acta) === fingerprint;
+  const status = unchanged ? 'unchanged' : comparable ? 'modified' : 'new';
+  registrar('      REPORT_CHANGE: ' + status);
+  return {
+    schemaVersion: 2, fetchedAt: new Date().toISOString(), ok: true,
+    jornada: target.jornada, url: target.url,
+    acta: unchanged ? previous.acta : result.acta,
+    validacion: result.validacion, fuente, fingerprint
+  };
+}
+
 function cacheActaValida(entry) {
   return Boolean(
     entry &&
@@ -3491,21 +3506,7 @@ function mapaCheckpointsCalendario(
       });
 
       if (r.ok) {
-        cacheActas[t.url] = {
-          schemaVersion: 2,
-          fetchedAt: new Date().toISOString(),
-          ok: true,
-          jornada:
-            t.jornada,
-          url:
-            t.url,
-          acta:
-            r.acta,
-          validacion:
-            r.validacion,
-          fuente:
-            'extraido_10B'
-        };
+        cacheActas[t.url] = actualizarActaCache(cacheActas[t.url], t, r, 'extraido_10B', registrar);
 
         guardarJson(
           'checkpoint-actas.json',
@@ -3594,21 +3595,7 @@ function mapaCheckpointsCalendario(
         });
 
         if (r.ok) {
-          cacheActas[t.url] = {
-            schemaVersion: 2,
-            fetchedAt: new Date().toISOString(),
-            ok: true,
-            jornada:
-              t.jornada,
-            url:
-              t.url,
-            acta:
-              r.acta,
-            validacion:
-              r.validacion,
-            fuente:
-              'recuperado_10B'
-          };
+          cacheActas[t.url] = actualizarActaCache(cacheActas[t.url], t, r, 'recuperado_10B', registrar);
 
           guardarJson(
             'checkpoint-actas.json',
