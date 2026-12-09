@@ -2564,12 +2564,21 @@ async function extraerJornadaDirectaRobusta(
     const url = urlJornadaDirecta(numero);
 
     try {
-      await pageJ.goto(url, {
+      const response = await pageJ.goto(url, {
         waitUntil: 'domcontentloaded',
         timeout: 15000
       });
+      if (response?.status() !== 200) throw new Error('Official round HTTP failure');
 
-      await pageJ.waitForTimeout(esperas[intento - 1]);
+      // Wait for the requested round rather than guessing a fixed render delay.
+      // Keep the existing downstream fixture validation and request pacing.
+      await pageJ.waitForFunction(expected => {
+        const text = document.body?.innerText || '';
+        const round = text.match(/\bJornada\s+(\d+)\b/i);
+        return new URL(location.href).searchParams.get('CodJornada') === String(expected)
+          && document.querySelector('select[name="jornada"]')?.value === String(expected)
+          && Number(round?.[1]) === expected;
+      }, numero, { timeout: 5000 });
 
       const body = await pageJ.locator('body')
         .innerText()
