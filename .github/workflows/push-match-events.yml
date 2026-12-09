@@ -12,6 +12,11 @@ on:
       scope:
         type: string
         required: true
+    secrets:
+      PUSH_SUPABASE_KEY:
+        required: false
+      PUSH_VAPID_PRIVATE_KEY:
+        required: false
   workflow_dispatch:
 permissions:
   contents: read
