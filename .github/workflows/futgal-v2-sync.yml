@@ -69,7 +69,7 @@ jobs:
           for attempt in 1 2; do
             if node actualizar-futgal.js > "$RUNNER_TEMP/futgal-extract.log" 2>&1; then exit 0; fi
             echo "::warning::Official report extraction attempt $attempt failed"
-            node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8"); for(const p of [/Snapshot rejected: (\\d+) stale or missing reports/, /Calendario incompleto\\. Faltan jornadas: ([0-9, ]+)\\./, /Actas pendientes: (\\d+)/]) {const m=s.match(p);if(m)console.log(m[0]);} if(/TimeoutError|Timeout .* exceeded/.test(s))console.log("Extractor reported a timeout");' "$RUNNER_TEMP/futgal-extract.log"
+            node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8"); for(const p of [/Snapshot rejected: (\d+) stale or missing reports/, /Calendario incompleto\. Faltan jornadas: ([0-9, ]+)\./, /Actas pendientes: (\d+)/]) {const m=s.match(p);if(m)console.log(m[0]);} if(/TimeoutError|Timeout .* exceeded/.test(s))console.log("Extractor reported a timeout");' "$RUNNER_TEMP/futgal-extract.log"
             if [ "$attempt" -lt 2 ]; then sleep 20; fi
           done
           echo '::error::Official report extraction failed after two attempts'
@@ -133,3 +133,6 @@ jobs:
     uses: ./.github/workflows/push-match-events.yml
     with:
       scope: official
+    secrets:
+      PUSH_SUPABASE_KEY: ${{ secrets.PUSH_SUPABASE_KEY }}
+      PUSH_VAPID_PRIVATE_KEY: ${{ secrets.PUSH_VAPID_PRIVATE_KEY }}
