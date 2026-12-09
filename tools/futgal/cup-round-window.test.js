@@ -13,7 +13,7 @@ test('pending or suspended fixture',()=>{for(const patch of [{scores:[]},{status
 
 test('expired, missing or future cache timestamps force refresh',()=>{for(const fetchedAt of [undefined,'2026-12-07T00:00:00Z'])assert.equal(canReuseReport({...base,cached:{...base.cached,fetchedAt}}),false)});
 
-test('historical cache never expires',()=>assert.equal(canReuseReport({...base,cached:{...base.cached,fetchedAt:'2026-09-06T00:00:00Z'}}),true));
+test('historical cache expires weekly',()=>assert.equal(canReuseReport({...base,cached:{...base.cached,fetchedAt:'2026-09-06T00:00:00Z'}}),false));
 test('current round expires weekly',()=>assert.equal(canReuseReport({...base,round:3,cached:{...base.cached,fetchedAt:'2026-11-29T00:00:00Z'}}),false));
-test('recent current round refreshes',()=>{const f={...fixture,dateTime:['04-12-2026']};assert.equal(canReuseReport({...base,round:3,fixture:f,cached:{...base.cached,fixture:f}}),false)});
+test('recent current round reuses validated report',()=>{const f={...fixture,dateTime:['04-12-2026']};assert.equal(canReuseReport({...base,round:3,fixture:f,cached:{...base.cached,fixture:f}}),true)});
 test('changed kickoff time refreshes',()=>assert.equal(canReuseReport({...base,fixture:{...fixture,dateTime:['05-09-2026','16:00']}}),false));
