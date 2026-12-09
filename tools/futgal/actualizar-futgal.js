@@ -2279,10 +2279,14 @@ function actualizarActaCache(previous, target, result, fuente, registrar) {
   const fingerprint = reportFingerprint(result.acta);
   const comparable = cacheActaValida(previous) && previous.acta.jornada === target.jornada;
   const unchanged = comparable && reportFingerprint(previous.acta) === fingerprint;
+  const fetchedAt = new Date().toISOString();
+  const prior = Date.parse(previous?.stableSince);
+  const last = Date.parse(previous?.fetchedAt);
+  const stableSince = unchanged && Number.isFinite(prior) && prior <= last && last <= Date.parse(fetchedAt) ? previous.stableSince : fetchedAt;
   const status = unchanged ? 'unchanged' : comparable ? 'modified' : 'new';
   registrar('      REPORT_CHANGE: ' + status);
   return {
-    schemaVersion: 2, fetchedAt: new Date().toISOString(), ok: true,
+    schemaVersion: 2, fetchedAt, stableSince, ok: true,
     jornada: target.jornada, url: target.url,
     acta: unchanged ? previous.acta : result.acta,
     validacion: result.validacion, fuente, fingerprint
