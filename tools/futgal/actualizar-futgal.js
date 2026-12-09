@@ -2271,8 +2271,8 @@ function cacheActaValida(entry) {
 // Cache freshness is separate from structural validity.
 const refreshStartedAt = Number(process.env.FUTGAL_REFRESH_STARTED_MS || Date.now());
 function cacheActaReciente(entry, jornada, ultimaJornada) {
-  const force = process.env.FUTGAL_FULL_REPORT_REFRESH === 'true' && !(Date.parse(entry?.fetchedAt) >= refreshStartedAt);
-  return require('./league-report-cache.js').leagueReportFresh(entry,jornada,ultimaJornada,{force});
+  const force = process.env.FUTGAL_FULL_REPORT_REFRESH === 'true';
+  return require('./league-report-cache.js').leagueReportFresh(entry,jornada,ultimaJornada,{force,refreshStartedAt});
 }
 
 async function leerActaEnPagina(actaPage) {
