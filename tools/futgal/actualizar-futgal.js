@@ -2286,7 +2286,7 @@ function actualizarActaCache(previous, target, result, fuente, registrar) {
   const fetchedAt = new Date().toISOString();
   const prior = Date.parse(previous?.stableSince);
   const last = Date.parse(previous?.fetchedAt);
-  const stableSince = unchanged && Number.isFinite(prior) && prior <= last && last <= Date.parse(fetchedAt) ? previous.stableSince : fetchedAt;
+  const stableSince = unchanged && Number.isFinite(prior) && prior <= last && last <= Date.parse(fetchedAt) && Date.parse(fetchedAt) - last <= 48 * 3600000 ? previous.stableSince : fetchedAt;
   const status = unchanged ? 'unchanged' : comparable ? 'modified' : 'new';
   registrar('      REPORT_CHANGE: ' + status);
   return {
