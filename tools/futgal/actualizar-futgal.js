@@ -2642,6 +2642,7 @@ async function extraerJornadaDirectaRobusta(
         const norm = s => String(s || '').replace(/\s+/g,' ').trim().toLowerCase();
         function digit(root) {
           const values = new Set();
+          const visibleText = new Set();
           for (const el of [root,...root.querySelectorAll('i,span')]) {
             for (const pseudo of ['::before','::after']) {
               const v = getComputedStyle(el,pseudo).content.replace(/^["']|["']$/g,'').trim();
@@ -2665,9 +2666,10 @@ async function extraerJornadaDirectaRobusta(
               }
             }
             const t = Array.from(el.childNodes).filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
-            if (/^\d+$/.test(t)) values.add(Number(t));
+            if (/^\d+$/.test(t) && el.getClientRects().length && getComputedStyle(el).visibility === 'visible') visibleText.add(Number(t));
           }
-          return values.size===1 ? [...values][0] : null;
+          const selected = values.size ? values : visibleText;
+          return selected.size===1 ? [...selected][0] : null;
         }
         const spans = [...document.querySelectorAll('.wid2_resultado_cerrada')];
         if (spans.length === 0) return fixtures.map(()=>null);
