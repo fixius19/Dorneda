@@ -31,7 +31,7 @@ jobs:
   sync:
     if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -67,13 +67,14 @@ jobs:
           FUTGAL_FULL_REPORT_REFRESH: ${{ (github.event_name == 'schedule' && github.event.schedule == '5 8 * * 1') || inputs.full_reports || false }}
         run: |
           export FUTGAL_REFRESH_STARTED_MS="$(date +%s%3N)"
-          for attempt in 1 2; do
-            if node actualizar-futgal.js > "$RUNNER_TEMP/futgal-extract.log" 2>&1; then exit 0; fi
+          for attempt in 1 2 3; do
+            if node actualizar-futgal.js > "$RUNNER_TEMP/futgal-extract.log" 2>&1; then exit 0; else status=$?; fi
+            if [ "$status" -eq 2 ]; then echo '::error::Snapshot validation failed; refusing import'; exit 2; fi
             echo "::warning::Official report extraction attempt $attempt failed"
             node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8"); for(const p of [/Snapshot rejected: (\d+) stale or missing reports/, /Calendario incompleto\. Faltan jornadas: ([0-9, ]+)\./, /Actas pendientes: (\d+)/]) {const m=s.match(p);if(m)console.log(m[0]);} if(/TimeoutError|Timeout .* exceeded/.test(s))console.log("Extractor reported a timeout");' "$RUNNER_TEMP/futgal-extract.log"
-            if [ "$attempt" -lt 2 ]; then sleep 20; fi
+            if [ "$attempt" -lt 3 ]; then sleep 120; fi
           done
-          echo '::error::Official report extraction failed after two attempts'
+          echo '::error::Official report extraction failed after three attempts'
           exit 1
       - name: Preserve partial report progress
         if: failure() && steps.extract.outcome == 'failure' && vars.FUTGAL_RECOVERY_ENABLED == 'true' && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
@@ -91,7 +92,7 @@ jobs:
           for attempt in 1 2 3; do
             if node actualizar-clasificacion-oficial.js > "$RUNNER_TEMP/futgal-standings.log" 2>&1; then exit 0; fi
             echo "::warning::Standings extraction attempt $attempt failed"
-            if [ "$attempt" -lt 3 ]; then sleep 10; fi
+            if [ "$attempt" -lt 3 ]; then sleep 120; fi
           done
           exit 1
       - name: Stage validated league snapshot
