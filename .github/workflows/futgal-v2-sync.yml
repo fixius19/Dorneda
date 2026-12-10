@@ -86,7 +86,7 @@ jobs:
           FUTGAL_RECOVERY_ENABLED: 'true'
         run: node private-checkpoint.mjs save-recovery
       - name: Extract current official standings
-        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && steps.extract.outcome != 'skipped' && steps.extract.outcome != '' }}
         working-directory: tools/futgal
         run: |
           for attempt in 1 2 3; do
