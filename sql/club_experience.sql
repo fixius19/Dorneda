@@ -10,6 +10,7 @@ create table public.club_publications (
  check(kind <> 'gallery' or image_url is not null)
 );
 alter table public.club_publications enable row level security;
+revoke all on public.club_publications from public,anon,authenticated;
 grant select on public.club_publications to anon,authenticated;
 grant insert,update,delete on public.club_publications to authenticated;
 create policy publications_read on public.club_publications for select to anon,authenticated using(published);
@@ -21,6 +22,7 @@ create table public.club_mvp_windows (
  check(closes_at=opened_at+interval '72 hours')
 );
 alter table public.club_mvp_windows enable row level security;
+revoke all on public.club_mvp_windows from public,anon,authenticated;
 grant select on public.club_mvp_windows to authenticated;
 grant insert(match_id) on public.club_mvp_windows to authenticated;
 create policy windows_read on public.club_mvp_windows for select to authenticated using((select public.is_dorneda_member()));
@@ -35,6 +37,7 @@ create table public.club_mvp_votes (
  primary key(match_id,user_id)
 );
 alter table public.club_mvp_votes enable row level security;
+revoke all on public.club_mvp_votes from public,anon,authenticated;
 grant select,insert on public.club_mvp_votes to authenticated;
 create policy votes_own on public.club_mvp_votes for select to authenticated using(user_id=(select auth.uid()));
 create policy votes_insert on public.club_mvp_votes for insert to authenticated with check(
