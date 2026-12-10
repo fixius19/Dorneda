@@ -18,6 +18,10 @@ on:
         description: 'Refresh all official match reports'
         type: boolean
         default: false
+      live_read_only:
+        description: 'Fetch live reports without database writes'
+        type: boolean
+        default: false
       apply:
         description: 'Write to isolated Dorneda Supabase project'
         type: boolean
@@ -46,22 +50,22 @@ jobs:
           node --test scripts/official-kickoff.test.mjs scripts/league-team-lookup.test.mjs
           node scripts/import-snapshot.mjs
       - name: Install extractor dependencies
-        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') || inputs.live_read_only
         working-directory: tools/futgal
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npx playwright install --with-deps chromium
       - name: Restore private checkpoint
-        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') || inputs.live_read_only
         working-directory: tools/futgal
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-          FUTGAL_RECOVERY_ENABLED: ${{ vars.FUTGAL_RECOVERY_ENABLED }}
+          FUTGAL_RECOVERY_ENABLED: ${{ vars.FUTGAL_RECOVERY_ENABLED != 'false' }}
         run: node private-checkpoint.mjs restore
       - name: Extract current official reports
         id: extract
-        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') || inputs.live_read_only
         working-directory: tools/futgal
         env:
           FUTGAL_FULL_REPORT_REFRESH: ${{ (github.event_name == 'schedule' && github.event.schedule == '5 8 * * 1') || inputs.full_reports || false }}
@@ -77,7 +81,7 @@ jobs:
           echo '::error::Official report extraction failed after three attempts'
           exit 1
       - name: Preserve partial report progress
-        if: failure() && steps.extract.outcome == 'failure' && vars.FUTGAL_RECOVERY_ENABLED == 'true' && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: failure() && steps.extract.outcome == 'failure' && vars.FUTGAL_RECOVERY_ENABLED != 'false' && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.apply)
         continue-on-error: true
         working-directory: tools/futgal
         env:
@@ -86,7 +90,7 @@ jobs:
           FUTGAL_RECOVERY_ENABLED: 'true'
         run: node private-checkpoint.mjs save-recovery
       - name: Extract current official standings
-        if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && steps.extract.outcome != 'skipped' && steps.extract.outcome != '' }}
+        if: ${{ !cancelled() && (((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') || inputs.live_read_only) && steps.extract.outcome != 'skipped' && steps.extract.outcome != '' }}
         working-directory: tools/futgal
         run: |
           for attempt in 1 2 3; do
@@ -96,7 +100,7 @@ jobs:
           done
           exit 1
       - name: Stage validated league snapshot
-        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') || inputs.live_read_only
         run: |
           cp tools/futgal/competicion.json competicion.json
           cp tools/futgal/clasificacion-oficial.json clasificacion-oficial.json
