@@ -3054,7 +3054,27 @@ function mapaCheckpointsCalendario(
         const j = result.jornada;
         const scores = j.partidos.filter(p => Array.isArray(p.marcadorCalendario)).length;
         console.log(JSON.stringify({round, fixtures:j.partidos.length, reports:j.actaUrls.length, scores}));
-        if (scores < j.actaUrls.length) insufficient.push(round);
+        if (scores !== 8 || j.actaUrls.length !== 8) { insufficient.push(round); continue; }
+        const reportContext = await browser.newContext({locale:'es-ES',timezoneId:'Europe/Madrid'});
+        let matched = 0;
+        const seen = new Set();
+        try {
+          for (const [index,url] of j.actaUrls.entries()) {
+            const report = await extraerActaRobustaV2(reportContext,url,round,index+1,()=>{});
+            const a = report.acta;
+            if (report.ok && a?.jornada === round) {
+              const key = clavePartido(a.local,a.visitante);
+              const fixtures = j.partidos.filter(p=>clavePartido(p.local,p.visitante)===key && p.fecha===a.fecha);
+              if (fixtures.length===1 && !seen.has(key) && fixtures[0].marcadorCalendario?.[0]===a.resultado?.local && fixtures[0].marcadorCalendario?.[1]===a.resultado?.visitante) {
+                matched++;
+                seen.add(key);
+              }
+            }
+            await new Promise(resolve=>setTimeout(resolve,1200));
+          }
+        } finally { await reportContext.close(); }
+        console.log('LEAGUE_REPORT_COMPARISON '+JSON.stringify({round,matched,expected:8}));
+        if (matched!==8) insufficient.push(round);
         await new Promise(resolve => setTimeout(resolve, 2200));
       }
       if (insufficient.length) throw Error('Calendar score coverage insufficient: '+insufficient.join(','));
