@@ -3087,6 +3087,9 @@ function mapaCheckpointsCalendario(
                 home:a?.local ?? null,away:a?.visitante ?? null,
                 calendar:fixture?.marcadorCalendario ?? null,
                 report:[a?.resultado?.local ?? null,a?.resultado?.visitante ?? null],
+                reportHeader:[a?.resultado_principal_raw?.local ?? null,a?.resultado_principal_raw?.visitante ?? null],
+                resultSource:a?.resultado?.fuente ?? null,
+                goalCount:a?.goles?.length ?? null,
                 calendarDate:fixture?.fecha ?? null,reportDate:a?.fecha ?? null,
                 reportRound:a?.jornada ?? null
               }));
