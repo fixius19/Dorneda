@@ -287,3 +287,16 @@ h2{font-weight:800;letter-spacing:-.035em}
 .admin-workspace .game strong{white-space:normal}
 select:focus-visible,summary:focus-visible,textarea:focus-visible{outline:3px solid #bf821d;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* Club experience */
+.club-experience {display:grid;gap:1rem;min-width:0}
+.club-experience article {min-width:0;overflow-wrap:anywhere}
+.club-experience img {max-width:100%;border-radius:12px}
+.club-experience summary {cursor:pointer;padding:.65rem 0;font-weight:650}
+.club-experience button {min-height:44px}
+.club-experience form {display:grid;gap:.75rem}
+.club-experience textarea {min-height:100px;resize:vertical}
+.club-experience :focus-visible {outline:3px solid #dc2626;outline-offset:3px}
+.club-experience .club-publication {border-inline-start:4px solid #b91c1c;padding:1rem;border-radius:12px}
+@media (prefers-reduced-motion:no-preference){.club-experience button{transition:filter .15s ease}.club-experience button:hover{filter:brightness(1.1)}}
+@media(max-width:600px){.club-experience button{max-width:100%;white-space:normal}.club-experience article{padding:.75rem}}
