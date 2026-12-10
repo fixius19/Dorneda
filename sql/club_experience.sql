@@ -38,6 +38,30 @@ create policy windows_read on public.club_mvp_windows for select to authenticate
 create policy windows_open on public.club_mvp_windows for insert to authenticated with check(
  (select public.is_dorneda_staff()) and exists(select 1 from public.matches m where m.id=club_mvp_windows.match_id and '3990553' in (m.home_team_id,m.away_team_id) and m.home_score is not null and m.away_score is not null)
 );
+create function public.club_mvp_guard_confirmation()
+returns trigger language plpgsql security invoker set search_path='' as $
+declare mid text;
+begin
+ if TG_OP='DELETE' then mid:=old.match_id; else mid:=new.match_id; end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(mid,0));
+ if exists(select 1 from public.club_mvp_windows w where w.match_id=mid) then
+  raise exception 'La votación ya está abierta';
+ end if;
+ if TG_OP='DELETE' then return old; end if;
+ return new;
+end;
+$;
+create trigger club_mvp_guard_confirmation before insert or delete on public.club_mvp_confirmations
+for each row execute function public.club_mvp_guard_confirmation();
+create function public.club_mvp_lock_opening()
+returns trigger language plpgsql security invoker set search_path='' as $
+begin
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(new.match_id,0));
+ return new;
+end;
+$;
+create trigger club_mvp_lock_opening before insert on public.club_mvp_windows
+for each row execute function public.club_mvp_lock_opening();
 create table public.club_mvp_votes (
  match_id text references public.matches(id) on delete cascade,
  user_id uuid references auth.users(id) on delete cascade,
