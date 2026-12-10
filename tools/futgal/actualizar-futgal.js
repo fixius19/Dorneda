@@ -2663,7 +2663,10 @@ async function extraerJornadaDirectaRobusta(
           return values.size===1 ? [...values][0] : null;
         }
         const spans = [...document.querySelectorAll('.wid2_resultado_cerrada')];
-        return fixtures.map(f => {
+        if (spans.length === 0) return fixtures.map(()=>null);
+        const diagnostic = {containers:spans.length, readable:spans.filter(s=>Number.isInteger(digit(s))).length, noPair:0, ambiguousPair:0, status:0, unreadablePair:0};
+
+        const scores = fixtures.map(f => {
           const candidates = new Set();
           for (const span of spans) {
             for (let parent=span.parentElement;parent && parent!==document.body;parent=parent.parentElement) {
@@ -2677,15 +2680,18 @@ async function extraerJornadaDirectaRobusta(
               break;
             }
           }
-          if (candidates.size!==1) return null;
+          if (candidates.size!==1) { diagnostic[candidates.size===0?'noPair':'ambiguousPair']++; return null; }
           const parent=[...candidates][0];
-          if (/suspend|aplaz|pendiente|cancelad/i.test(parent.innerText)) return null;
+          if (/suspend|aplaz|pendiente|cancelad/i.test(parent.innerText)) { diagnostic.status++; return null; }
           const sides=[...parent.querySelectorAll('.wid2_resultado_cerrada')];
           const scores=sides.map(digit);
-          return scores.every(Number.isInteger) ? scores : null;
+          if (!scores.every(Number.isInteger)) { diagnostic.unreadablePair++; return null; }
+          return scores;
         });
+        return {scores,diagnostic};
       },extra.partidos);
-      extra.partidos.forEach((p,i)=>{p.marcadorCalendario=scoresByFixture[i] || null;});
+      extra.partidos.forEach((p,i)=>{p.marcadorCalendario=scoresByFixture.scores?.[i] || null;});
+      if (modo === 'probe') console.log('LEAGUE_SCORE_FAILURES '+JSON.stringify(scoresByFixture.diagnostic || {containers:0}));
       if (modo === 'probe') {
         const diagnostics = await pageJ.evaluate(() => ({
           digitIcons: document.querySelectorAll('[class*="fa-0"],[class*="fa-1"],[class*="fa-2"],[class*="fa-3"],[class*="fa-4"],[class*="fa-5"],[class*="fa-6"],[class*="fa-7"],[class*="fa-8"],[class*="fa-9"]').length,
