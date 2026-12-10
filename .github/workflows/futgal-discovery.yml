@@ -49,7 +49,7 @@ jobs:
           SUPABASE_SECRET_KEY: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.apply)) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && secrets.SUPABASE_SECRET_KEY || '' }}
         run: |
           set -o pipefail
-          node --test cup-round-window.test.js league-report-cache.test.js
+          node --test cup-round-window.test.js league-report-cache.test.js report-fingerprint.test.js
           node <<'JS' | tee "$RUNNER_TEMP/futgal-cup.log"
           const {chromium}=require('playwright');
           (async()=>{
@@ -160,7 +160,20 @@ jobs:
                       if(!scoreMatches)console.error(JSON.stringify({scoreMismatch:u.searchParams.get('CodActa'),calendar:f.scores,report:acta.resultado}));
                       if(!identity||!validation.correcto||!scoreMatches)process.exitCode=1;
                       if(res?.status()!==200)process.exitCode=1;
-                      if(identity&&validation.correcto&&scoreMatches&&res?.status()===200){allReports.set(id,acta);nextCache[id]={fixture:f,acta,fetchedAt:new Date().toISOString()};}
+                      if(identity&&validation.correcto&&scoreMatches&&res?.status()===200){
+                         const {reportFingerprint}=require('./report-fingerprint.js');
+                         const fingerprint=reportFingerprint(acta);
+                         const previous=cached[id]?.acta;
+                         const unchanged=previous&&reportFingerprint(previous)===fingerprint;
+                         const selected=unchanged?previous:acta;
+                         console.log('CUP_REPORT_CHANGE: '+(unchanged?'unchanged':previous?'modified':'new'));
+                         allReports.set(id,selected);
+                         const fetchedAt=new Date().toISOString();
+                         const prior=Date.parse(cached[id]?.stableSince);
+                         const last=Date.parse(cached[id]?.fetchedAt);
+                         const stableSince=unchanged&&Number.isFinite(prior)&&prior<=last&&last<=Date.parse(fetchedAt)&&Date.parse(fetchedAt)-last<=48*3600000?cached[id].stableSince:fetchedAt;
+                         nextCache[id]={fixture:f,acta:selected,fetchedAt,fingerprint,stableSince};
+                       }
                     }finally{await p.close()}
                   }
                 console.log(JSON.stringify({activeRound,reused,downloaded}));
@@ -213,3 +226,6 @@ jobs:
     uses: ./.github/workflows/push-match-events.yml
     with:
       scope: official
+    secrets:
+      PUSH_SUPABASE_KEY: ${{ secrets.PUSH_SUPABASE_KEY }}
+      PUSH_VAPID_PRIVATE_KEY: ${{ secrets.PUSH_VAPID_PRIVATE_KEY }}
