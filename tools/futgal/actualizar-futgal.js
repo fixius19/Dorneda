@@ -2646,6 +2646,13 @@ async function extraerJornadaDirectaRobusta(
             for (const pseudo of ['::before','::after']) {
               const v = getComputedStyle(el,pseudo).content.replace(/^["']|["']$/g,'').trim();
               if (/^\d+$/.test(v)) values.add(Number(v));
+              // Font Awesome numeric glyphs may be exposed as Unicode codepoints.
+              if (v.length === 1 && v.codePointAt(0) >= 0x30 && v.codePointAt(0) <= 0x39) values.add(v.codePointAt(0)-0x30);
+
+            }
+            for (const attr of ['data-icon','data-value','aria-label','title']) {
+              const value = (el.getAttribute(attr)||'').trim();
+              if (/^\d+$/.test(value)) values.add(Number(value));
             }
             for (const cls of el.classList) {
               const m = /^fa-(\d)$/.exec(cls);
