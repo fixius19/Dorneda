@@ -3837,7 +3837,11 @@ function mapaCheckpointsCalendario(
       !cacheActaReciente(cacheActas[t.url], t.jornada, ultimaJornadaConActas)
     );
     if (staleReports.length) {
-      throw new Error('Snapshot rejected: ' + staleReports.length + ' stale or missing reports');
+      guardarJson('diagnostico-actas.json', diagnosticoActas);
+      registrar('Snapshot rejected: ' + staleReports.length + ' stale or missing reports');
+      // Missing or stale reports remain retryable; never publish this snapshot.
+      process.exitCode = 1;
+      return;
     }
 
     reportMetrics.validated = totalActasIntegradas;
