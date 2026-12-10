@@ -74,7 +74,7 @@ grant select,insert on public.club_mvp_votes to authenticated;
 create policy votes_own on public.club_mvp_votes for select to authenticated using(user_id=(select auth.uid()));
 create policy votes_insert on public.club_mvp_votes for insert to authenticated with check(
  user_id=(select auth.uid()) and exists(select 1 from public.club_mvp_windows w where w.match_id=club_mvp_votes.match_id and now()>=w.opened_at and now()<w.closes_at) and exists(select 1 from public.user_roles r where r.user_id=(select auth.uid()) and r.role in ('player','staff','admin'))
- and exists(select 1 from public.match_lineups l join public.matches m on m.id=l.match_id where l.match_id=club_mvp_votes.match_id and l.player_id=club_mvp_votes.player_id and l.team_id='3990553' and m.home_score is not null and m.away_score is not null and (l.starter or l.minutes>0 or exists(select 1 from public.club_mvp_confirmations c where c.match_id=l.match_id and c.player_id=l.player_id)))
+ and exists(select 1 from public.match_lineups l join public.matches m on m.id=l.match_id where l.match_id=club_mvp_votes.match_id and l.player_id=club_mvp_votes.player_id and l.team_id='3990553' and m.home_score is not null and m.away_score is not null and (l.starter or l.minutes>0 or exists(select 1 from public.match_events e where e.match_id=l.match_id and e.player_id=l.player_id and e.team_id=l.team_id and e.event_type in ('goal','penalty_goal','own_goal')) or exists(select 1 from public.club_mvp_confirmations c where c.match_id=l.match_id and c.player_id=l.player_id)))
 );
 create function public.club_mvp_results(p_match_id text)
 returns table(player_id uuid, votes bigint)
