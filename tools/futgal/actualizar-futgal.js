@@ -3077,7 +3077,20 @@ function mapaCheckpointsCalendario(
                 console.log('LEAGUE_SCORE_MISMATCH '+JSON.stringify({round,index:index+1,calendar:fixtures[0].marcadorCalendario,report:[a.resultado?.local,a.resultado?.visitante]}));
               } else { matched++; seen.add(key); }
             }
-            if (reason) console.log('LEAGUE_REPORT_MISMATCH '+JSON.stringify({round,index:index+1,reason}));
+            if (reason) {
+              const candidates = a?.local && a?.visitante ? j.partidos.filter(p => clavePartido(p.local,p.visitante) === clavePartido(a.local,a.visitante)) : [];
+              const fixture = candidates.length === 1 ? candidates[0] : null;
+              const reportUrl = new URL(url);
+              const officialUrl = reportUrl.protocol === 'https:' && reportUrl.hostname === 'www.futgal.es' ? reportUrl.origin + reportUrl.pathname + '?' + new URLSearchParams([...reportUrl.searchParams].filter(([key,value]) => /^(cod_primaria|codacta|cod_acta)$/i.test(key) && /^\d+$/.test(value))).toString() : null;
+              console.log('LEAGUE_REPORT_MISMATCH '+JSON.stringify({
+                round,index:index+1,reason,url:officialUrl,
+                home:a?.local ?? null,away:a?.visitante ?? null,
+                calendar:fixture?.marcadorCalendario ?? null,
+                report:[a?.resultado?.local ?? null,a?.resultado?.visitante ?? null],
+                calendarDate:fixture?.fecha ?? null,reportDate:a?.fecha ?? null,
+                reportRound:a?.jornada ?? null
+              }));
+            }
             await new Promise(resolve=>setTimeout(resolve,1200));
           }
         } finally { await reportContext.close(); }
