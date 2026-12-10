@@ -4,6 +4,7 @@ on:
     branches: [dorneda-v2]
     paths:
       - 'tools/futgal/actualizar-futgal.js'
+      - 'tools/futgal/league-score-browser.test.js'
       - '.github/workflows/futgal-league-probe.yml'
 permissions:
   contents: read
@@ -21,6 +22,7 @@ jobs:
           node-version: '22'
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - run: node --test league-score-browser.test.js
       - run: node actualizar-futgal.js
         env:
           FUTGAL_LEAGUE_READONLY_PROBE: 'true'
