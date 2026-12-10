@@ -44,12 +44,12 @@ create policy votes_insert on public.club_mvp_votes for insert to authenticated 
 create function public.club_mvp_results(p_match_id text)
 returns table(player_id uuid, votes bigint)
 language sql stable security definer set search_path=''
-as $
+as $club_mvp$
  select v.player_id,count(*) from public.club_mvp_votes v
  where v.match_id=p_match_id and auth.uid() is not null
  and exists(select 1 from public.user_roles r where r.user_id=auth.uid() and r.role in ('player','staff','admin'))
  group by v.player_id order by count(*) desc,v.player_id
-$;
+$club_mvp$;
 revoke all on function public.club_mvp_results(text) from public,anon,authenticated;
 grant execute on function public.club_mvp_results(text) to authenticated;
 commit;
