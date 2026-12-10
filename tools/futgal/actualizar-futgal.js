@@ -286,7 +286,12 @@ function extraerPartidosDesdeTexto(texto) {
       visitante,
       fecha,
       hora,
-      campo
+      campo,
+      incidenciaCalendario: lineas.slice(p + 1, j).some(s => /suspend|aplaz|pendiente|cancelad/i.test(s)),
+      marcadorCalendario: (() => {
+        const markers = lineas.slice(p + 1, i).concat(lineas.slice(i + 1, j - 1)).filter(esLineaMarcador).map(s => /^(\d+)\s*-\s*(\d+)$/.exec(s)).filter(Boolean);
+        return markers.length === 1 ? [Number(markers[0][1]), Number(markers[0][2])] : null;
+      })()
     });
   }
 
@@ -2254,6 +2259,45 @@ function guardarJson(ruta, valor) {
   );
 }
 
+
+// Recovery is optional and never publishes sports data.
+let reportsSinceRecovery = 0;
+async function persistRecoveryProgress() {
+  if (process.env.FUTGAL_RECOVERY_ENABLED !== 'true') return;
+  if (++reportsSinceRecovery < 10) return;
+  try {
+    await new Promise((resolve, reject) => {
+      require('node:child_process').execFile(process.execPath,
+        [require('node:path').join(__dirname, 'private-checkpoint.mjs'), 'save-recovery'],
+        {cwd: __dirname, timeout: 65000}, error => error ? reject(error) : resolve());
+    });
+    reportsSinceRecovery = 0;
+    console.log('Private recovery checkpoint saved');
+  } catch {
+    reportsSinceRecovery = 0;
+    console.warn('Private recovery checkpoint unavailable; extraction continues');
+  }
+}
+
+function actualizarActaCache(previous, target, result, fuente, registrar) {
+  const {reportFingerprint} = require('./report-fingerprint');
+  const fingerprint = reportFingerprint(result.acta);
+  const comparable = cacheActaValida(previous) && previous.acta.jornada === target.jornada;
+  const unchanged = comparable && reportFingerprint(previous.acta) === fingerprint;
+  const fetchedAt = new Date().toISOString();
+  const prior = Date.parse(previous?.stableSince);
+  const last = Date.parse(previous?.fetchedAt);
+  const stableSince = unchanged && Number.isFinite(prior) && prior <= last && last <= Date.parse(fetchedAt) && Date.parse(fetchedAt) - last <= 48 * 3600000 ? previous.stableSince : fetchedAt;
+  const status = unchanged ? 'unchanged' : comparable ? 'modified' : 'new';
+  registrar('      REPORT_CHANGE: ' + status);
+  return {
+    schemaVersion: 2, fetchedAt, stableSince, ok: true,
+    jornada: target.jornada, url: target.url,
+    acta: unchanged ? previous.acta : result.acta,
+    validacion: result.validacion, fuente, fingerprint
+  };
+}
+
 function cacheActaValida(entry) {
   return Boolean(
     entry &&
@@ -2270,9 +2314,15 @@ function cacheActaValida(entry) {
 
 // Cache freshness is separate from structural validity.
 const refreshStartedAt = Number(process.env.FUTGAL_REFRESH_STARTED_MS || Date.now());
-function cacheActaReciente(entry, jornada, ultimaJornada) {
-  const force = process.env.FUTGAL_FULL_REPORT_REFRESH === 'true' && !(Date.parse(entry?.fetchedAt) >= refreshStartedAt);
-  return require('./league-report-cache.js').leagueReportFresh(entry,jornada,ultimaJornada,{force});
+function cacheActaReciente(entry, jornada, ultimaJornada, partidos) {
+  const force = process.env.FUTGAL_FULL_REPORT_REFRESH === 'true';
+  const fresh = require('./league-report-cache.js').leagueReportFresh(entry,jornada,ultimaJornada,{force,refreshStartedAt});
+  if (!fresh) return false;
+  if (Date.parse(entry.fetchedAt) >= refreshStartedAt) return true;
+  const matches = (partidos || []).filter(p => clavePartido(p.local,p.visitante) === clavePartido(entry.acta.local,entry.acta.visitante));
+  if (matches.length !== 1) return false;
+  const p = matches[0];
+  return p.incidenciaCalendario === false && p.fecha === entry.acta.fecha && Boolean(p.hora) && p.hora.padStart(5,'0') === String(entry.acta.hora || '').padStart(5,'0') && Array.isArray(p.marcadorCalendario) && p.marcadorCalendario[0] === entry.acta.resultado?.local && p.marcadorCalendario[1] === entry.acta.resultado?.visitante;
 }
 
 async function leerActaEnPagina(actaPage) {
@@ -2328,19 +2378,17 @@ async function extraerActaRobustaV2(
       await context.newPage();
 
     try {
-      await actaPage.goto(url, {
+      const response = await actaPage.goto(url, {
         waitUntil: 'domcontentloaded',
         timeout: 60000
       });
 
-      await actaPage.waitForTimeout(
-        plan[intento - 1]
-      );
-
-      let lectura =
-        await leerActaEnPagina(
-          actaPage
-        );
+      if (response?.status() !== 200) throw new Error('Official report HTTP failure');
+      let lectura = await leerActaEnPagina(actaPage);
+      if (!lectura.okPagina || !lectura.validacion?.correcto) {
+        await actaPage.waitForTimeout(plan[intento - 1]);
+        lectura = await leerActaEnPagina(actaPage);
+      }
 
       // Si FUTGAL devolvió una página vacía/incompleta,
       // hacemos una recarga dentro del mismo intento antes de rendirnos.
@@ -2349,10 +2397,11 @@ async function extraerActaRobustaV2(
           1500 * intento
         );
 
-        await actaPage.reload({
+        const reloadResponse = await actaPage.reload({
           waitUntil: 'domcontentloaded',
           timeout: 60000
-        }).catch(() => {});
+        });
+        if (reloadResponse?.status() !== 200) throw new Error('Official report reload HTTP failure');
 
         await actaPage.waitForTimeout(
           2000 + intento * 900
@@ -2431,7 +2480,7 @@ async function extraerActaRobustaV2(
       `         reintento ACTA ${intento}/${plan.length} (${modo})...`
     );
 
-    await new Promise(
+    if (intento < plan.length) await new Promise(
       r => setTimeout(
         r,
         modo === 'recuperacion'
@@ -2551,7 +2600,7 @@ async function extraerJornadaDirectaRobusta(
   registrar,
   modo = 'normal'
 ) {
-  const esperas = [700];
+  const esperas = modo === 'probe' ? [700, 1800, 3500] : [700];
 
   const intentos = [];
 
@@ -2564,18 +2613,94 @@ async function extraerJornadaDirectaRobusta(
     const url = urlJornadaDirecta(numero);
 
     try {
-      await pageJ.goto(url, {
+      if (modo === 'probe' && intento > 1) {
+        const warmup = await pageJ.goto('https://www.futgal.es/pnfg/NPortada', {waitUntil:'domcontentloaded',timeout:30000});
+        console.log('LEAGUE_WARMUP '+JSON.stringify({round:numero,attempt:intento,http:warmup?.status() || null}));
+        await pageJ.waitForTimeout(2500);
+      }
+      const response = await pageJ.goto(url, {
         waitUntil: 'domcontentloaded',
         timeout: 15000
       });
+      if (response?.status() !== 200) throw new Error('Official round HTTP failure');
 
-      await pageJ.waitForTimeout(esperas[intento - 1]);
+      // Wait for the requested round rather than guessing a fixed render delay.
+      // Keep the existing downstream fixture validation and request pacing.
+      await pageJ.waitForFunction(expected => {
+        const text = document.body?.innerText || '';
+        const round = text.match(/\bJornada\s+(\d+)\b/i);
+        return new URL(location.href).searchParams.get('CodJornada') === String(expected)
+          && Number(round?.[1]) === expected;
+      }, numero, { timeout: modo === 'probe' ? 15000 : 5000 });
 
       const body = await pageJ.locator('body')
         .innerText()
         .catch(() => '');
 
       const extra = extraerPartidosDesdeTexto(body);
+      const scoresByFixture = await pageJ.evaluate(fixtures => {
+        const norm = s => String(s || '').replace(/\s+/g,' ').trim().toLowerCase();
+        function digit(root) {
+          const values = new Set();
+          for (const el of [root,...root.querySelectorAll('i,span')]) {
+            for (const pseudo of ['::before','::after']) {
+              const v = getComputedStyle(el,pseudo).content.replace(/^["']|["']$/g,'').trim();
+              if (/^\d+$/.test(v)) values.add(Number(v));
+            }
+            for (const cls of el.classList) {
+              const m = /^fa-(\d)$/.exec(cls);
+              if (m) values.add(Number(m[1]));
+            }
+            if (el === root) {
+              for (const script of el.querySelectorAll('script')) {
+                const matches = [...script.textContent.matchAll(/content\s*:\s*["']([0-9]+)["']/gi)];
+                for (const m of matches) values.add(Number(m[1]));
+              }
+            }
+            const t = Array.from(el.childNodes).filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
+            if (/^\d+$/.test(t)) values.add(Number(t));
+          }
+          return values.size===1 ? [...values][0] : null;
+        }
+        const spans = [...document.querySelectorAll('.wid2_resultado_cerrada')];
+        if (spans.length === 0) return fixtures.map(()=>null);
+        const diagnostic = {containers:spans.length, readable:spans.filter(s=>Number.isInteger(digit(s))).length, noPair:0, ambiguousPair:0, status:0, unreadablePair:0};
+
+        const scores = fixtures.map(f => {
+          const candidates = new Set();
+          for (const span of spans) {
+            for (let parent=span.parentElement;parent && parent!==document.body;parent=parent.parentElement) {
+              const sides = [...parent.querySelectorAll('.wid2_resultado_cerrada')];
+              if (sides.length>2) break;
+              if (sides.length!==2) continue;
+              const lines = parent.innerText.split(/\r?\n/).map(norm);
+              if (!lines.includes(norm(f.local)) || !lines.includes(norm(f.visitante)) || !lines.includes(norm(f.fecha))) continue;
+              if (lines.indexOf(norm(f.local))>=lines.indexOf(norm(f.visitante))) continue;
+              candidates.add(parent);
+              break;
+            }
+          }
+          if (candidates.size!==1) { diagnostic[candidates.size===0?'noPair':'ambiguousPair']++; return null; }
+          const parent=[...candidates][0];
+          if (/suspend|aplaz|pendiente|cancelad/i.test(parent.innerText)) { diagnostic.status++; return null; }
+          const sides=[...parent.querySelectorAll('.wid2_resultado_cerrada')];
+          const scores=sides.map(digit);
+          if (!scores.every(Number.isInteger)) { diagnostic.unreadablePair++; return null; }
+          return scores;
+        });
+        return {scores,diagnostic};
+      },extra.partidos);
+      extra.partidos.forEach((p,i)=>{p.marcadorCalendario=scoresByFixture.scores?.[i] || null;});
+      if (modo === 'probe') console.log('LEAGUE_SCORE_FAILURES '+JSON.stringify(scoresByFixture.diagnostic || {containers:0}));
+      if (modo === 'probe') {
+        const diagnostics = await pageJ.evaluate(() => ({
+          digitIcons: document.querySelectorAll('[class*="fa-0"],[class*="fa-1"],[class*="fa-2"],[class*="fa-3"],[class*="fa-4"],[class*="fa-5"],[class*="fa-6"],[class*="fa-7"],[class*="fa-8"],[class*="fa-9"]').length,
+          scoreText: (document.body.innerText.match(/\b\d+\s*-\s*\d+\b/g)||[]).length,
+          scoreContainers: document.querySelectorAll('[class*="resultado"],[class*="marcador"],[class*="score"]').length,
+          structures: Array.from(document.querySelectorAll('[class*="resultado"],[class*="marcador"],[class*="score"]')).slice(0,40).map(el => ({tag:el.tagName, classes:Array.from(el.classList).filter(x=>/^[a-zA-Z_-][a-zA-Z0-9_-]{0,60}$/.test(x)), children:Array.from(el.children).slice(0,8).map(child=>({tag:child.tagName,classes:Array.from(child.classList).filter(x=>/^[a-zA-Z_-][a-zA-Z0-9_-]{0,60}$/.test(x)),numeric:/^\s*\d+\s*$/.test(child.textContent||''),pseudoDigit:/^["']?\d+["']?$/.test(getComputedStyle(child,'::before').content)}))}))
+        }));
+        console.log('LEAGUE_SCORE_DIAGNOSTICS '+JSON.stringify(diagnostics));
+      }
 
       const temp = {
         jornada: extra.jornada,
@@ -2743,6 +2868,10 @@ async function extraerJornadaDirectaRobusta(
       } catch {}
 
     } catch (e) {
+      if (modo === 'probe') {
+        const state = await pageJ.evaluate(() => ({bodyLength: document.body?.innerText?.length || 0, selects: document.querySelectorAll('select').length})).catch(() => ({}));
+        console.log('LEAGUE_NAVIGATION '+JSON.stringify({round:numero,attempt:intento,errorType:e?.name || 'Error',...state}));
+      }
       intentos.push({
         intento,
         modo,
@@ -2895,6 +3024,26 @@ function mapaCheckpointsCalendario(
     await chromium.launch(
       launchOptions
     );
+
+  if (process.env.FUTGAL_LEAGUE_READONLY_PROBE === 'true') {
+    try {
+      const insufficient = [];
+      for (const round of [1, 6, 12]) {
+        const result = await extraerJornadaDirectaRobusta(browser, round, 8, () => {}, 'probe');
+        if (!result.ok) throw Error('League round probe failed: ' + round);
+        const j = result.jornada;
+        const scores = j.partidos.filter(p => Array.isArray(p.marcadorCalendario)).length;
+        console.log(JSON.stringify({round, fixtures:j.partidos.length, reports:j.actaUrls.length, scores}));
+        if (scores < j.actaUrls.length) insufficient.push(round);
+        await new Promise(resolve => setTimeout(resolve, 2200));
+      }
+      if (insufficient.length) throw Error('Calendar score coverage insufficient: '+insufficient.join(','));
+    } catch (error) {
+      console.error(error.message);
+      process.exitCode = 1;
+    } finally { await browser.close(); }
+    return;
+  }
 
   const context =
     await browser.newContext({
@@ -3400,7 +3549,8 @@ function mapaCheckpointsCalendario(
           totalJornada:
             j.actaUrls.length,
           url:
-            j.actaUrls[i]
+            j.actaUrls[i],
+          partidos: j.partidos
         });
       }
     }
@@ -3422,7 +3572,7 @@ function mapaCheckpointsCalendario(
 
       if (
         cacheActaReciente(
-          cacheActas[t.url], t.jornada, ultimaJornadaConActas
+          cacheActas[t.url], t.jornada, ultimaJornadaConActas, t.partidos
         )
       ) {
         reportMetrics.reused++;
@@ -3463,26 +3613,13 @@ function mapaCheckpointsCalendario(
       });
 
       if (r.ok) {
-        cacheActas[t.url] = {
-          schemaVersion: 2,
-          fetchedAt: new Date().toISOString(),
-          ok: true,
-          jornada:
-            t.jornada,
-          url:
-            t.url,
-          acta:
-            r.acta,
-          validacion:
-            r.validacion,
-          fuente:
-            'extraido_10B'
-        };
+        cacheActas[t.url] = actualizarActaCache(cacheActas[t.url], t, r, 'extraido_10B', registrar);
 
         guardarJson(
           'checkpoint-actas.json',
           cacheActas
         );
+        await persistRecoveryProgress();
 
         registrar(
           `      ${r.acta.local} ${r.acta.resultado.texto} ${r.acta.visitante} | OK`
@@ -3565,26 +3702,13 @@ function mapaCheckpointsCalendario(
         });
 
         if (r.ok) {
-          cacheActas[t.url] = {
-            schemaVersion: 2,
-            fetchedAt: new Date().toISOString(),
-            ok: true,
-            jornada:
-              t.jornada,
-            url:
-              t.url,
-            acta:
-              r.acta,
-            validacion:
-              r.validacion,
-            fuente:
-              'recuperado_10B'
-          };
+          cacheActas[t.url] = actualizarActaCache(cacheActas[t.url], t, r, 'recuperado_10B', registrar);
 
           guardarJson(
             'checkpoint-actas.json',
             cacheActas
           );
+        await persistRecoveryProgress();
 
           registrar(
             `      RECUPERADA: ${r.acta.local} ${r.acta.resultado.texto} ${r.acta.visitante}`
@@ -3834,7 +3958,7 @@ function mapaCheckpointsCalendario(
 
     // Never publish a newly dated snapshot if any known report is stale or missing.
     const staleReports = tareas.filter(t =>
-      !cacheActaReciente(cacheActas[t.url], t.jornada, ultimaJornadaConActas)
+      !cacheActaReciente(cacheActas[t.url], t.jornada, ultimaJornadaConActas, t.partidos)
     );
     if (staleReports.length) {
       throw new Error('Snapshot rejected: ' + staleReports.length + ' stale or missing reports');
