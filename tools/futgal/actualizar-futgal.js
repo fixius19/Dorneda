@@ -2695,6 +2695,17 @@ async function extraerJornadaDirectaRobusta(
           if (!scores.every(Number.isInteger)) { diagnostic.unreadablePair++; return null; }
           return scores;
         });
+        diagnostic.unreadableShapes = spans.filter(s=>digit(s)===null).slice(0,16).map(s=>({
+          elements:[s,...s.querySelectorAll('i,span')].map(el=>({
+            tag:el.tagName,
+            numericClasses:[...el.classList].filter(x=>/^fa-[0-9]+$/.test(x)),
+            pseudoCodepoints:['::before','::after'].map(p=>Array.from(getComputedStyle(el,p).content||'').slice(0,12).map(ch=>ch.codePointAt(0))),
+            attributes:['data-icon','data-value','aria-label','title'].filter(a=>el.hasAttribute(a)),
+            numericText:/^\s*\d+\s*$/.test(el.textContent||'')
+          })),
+          scriptCount:s.querySelectorAll('script').length,
+          scriptShapes:[...s.querySelectorAll('script')].map(el=>({length:el.textContent.length,hasContent:/content\s*:/i.test(el.textContent),hasUnicodeEscape:/\\(?:u[0-9a-f]{4}|[0-9a-f]{2,6})/i.test(el.textContent)}))
+        }));
         return {scores,diagnostic};
       },extra.partidos);
       extra.partidos.forEach((p,i)=>{p.marcadorCalendario=scoresByFixture.scores?.[i] || null;});
