@@ -3062,14 +3062,22 @@ function mapaCheckpointsCalendario(
           for (const [index,url] of j.actaUrls.entries()) {
             const report = await extraerActaRobustaV2(reportContext,url,round,index+1,()=>{});
             const a = report.acta;
-            if (report.ok && a?.jornada === round) {
+            let reason = null;
+            if (!report.ok) reason = 'report_unavailable_or_invalid';
+            else if (a?.jornada !== round) reason = 'round';
+            else {
               const key = clavePartido(a.local,a.visitante);
-              const fixtures = j.partidos.filter(p=>clavePartido(p.local,p.visitante)===key && p.fecha===a.fecha);
-              if (fixtures.length===1 && !seen.has(key) && fixtures[0].marcadorCalendario?.[0]===a.resultado?.local && fixtures[0].marcadorCalendario?.[1]===a.resultado?.visitante) {
-                matched++;
-                seen.add(key);
-              }
+              const teams = j.partidos.filter(p=>clavePartido(p.local,p.visitante)===key);
+              const fixtures = teams.filter(p=>p.fecha===a.fecha);
+              if (teams.length!==1) reason = 'teams';
+              else if (fixtures.length!==1) reason = 'date';
+              else if (seen.has(key)) reason = 'duplicate';
+              else if (fixtures[0].marcadorCalendario?.[0]!==a.resultado?.local || fixtures[0].marcadorCalendario?.[1]!==a.resultado?.visitante) {
+                reason = 'score';
+                console.log('LEAGUE_SCORE_MISMATCH '+JSON.stringify({round,index:index+1,calendar:fixtures[0].marcadorCalendario,report:[a.resultado?.local,a.resultado?.visitante]}));
+              } else { matched++; seen.add(key); }
             }
+            if (reason) console.log('LEAGUE_REPORT_MISMATCH '+JSON.stringify({round,index:index+1,reason}));
             await new Promise(resolve=>setTimeout(resolve,1200));
           }
         } finally { await reportContext.close(); }
