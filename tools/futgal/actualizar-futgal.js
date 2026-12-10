@@ -3090,6 +3090,7 @@ function mapaCheckpointsCalendario(
                 reportHeader:[a?.resultado_principal_raw?.local ?? null,a?.resultado_principal_raw?.visitante ?? null],
                 resultSource:a?.resultado?.fuente ?? null,
                 goalCount:a?.goles?.length ?? null,
+                goalSequence:a?.goles?.map(g=>({raw:g.marcador_raw,corrected:g.marcador,source:g.marcador_fuente})) ?? null,
                 calendarDate:fixture?.fecha ?? null,reportDate:a?.fecha ?? null,
                 reportRound:a?.jornada ?? null
               }));
