@@ -1,0 +1,11 @@
+begin;
+create index if not exists club_mvp_votes_player_idx on public.club_mvp_votes(player_id);
+create index if not exists club_mvp_votes_user_idx on public.club_mvp_votes(user_id);
+drop policy publications_admin on public.club_publications;
+drop policy publications_read on public.club_publications;
+create policy publications_anon_read on public.club_publications for select to anon using (published);
+create policy publications_member_read on public.club_publications for select to authenticated using (published or (select public.is_dorneda_admin()));
+create policy publications_admin_insert on public.club_publications for insert to authenticated with check ((select public.is_dorneda_admin()));
+create policy publications_admin_update on public.club_publications for update to authenticated using ((select public.is_dorneda_admin())) with check ((select public.is_dorneda_admin()));
+create policy publications_admin_delete on public.club_publications for delete to authenticated using ((select public.is_dorneda_admin()));
+commit;
