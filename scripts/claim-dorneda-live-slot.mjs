@@ -22,7 +22,7 @@ for(const match of matches){
  if(match.status==='FINALIZADO'||!match.kickoff)continue;
  const elapsed=(now-Date.parse(match.kickoff))/60000;
  const slot=dueDornedaLiveRefreshOffset(elapsed);
- if(slot!==undefined){due={match,slot};break;}
+ if(slot!==null){due={match,slot};break;}
 }
 const output=process.env.GITHUB_OUTPUT;
 if(!output)throw Error('GITHUB_OUTPUT is unavailable');
