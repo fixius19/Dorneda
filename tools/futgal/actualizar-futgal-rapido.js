@@ -412,7 +412,11 @@ function actualizarCheckpoint(path, numero, extra) {
     );
   }
 
-  const jornadaObjetivo = seleccionarJornadaSemana(comp);
+  const requestedRound = Number(process.env.FUTGAL_TARGET_ROUND);
+  const targetOnly = process.env.FUTGAL_TARGET_DORNEDA_ONLY === 'true';
+  const jornadaObjetivo = targetOnly && Number.isInteger(requestedRound) && requestedRound >= 1 && requestedRound <= 30
+    ? requestedRound
+    : seleccionarJornadaSemana(comp);
 
   console.log('==========================================');
   console.log(' FUTGAL SÚPER RÁPIDA');
@@ -450,6 +454,16 @@ function actualizarCheckpoint(path, numero, extra) {
 
     const extra = extraerJornadaDesdeTexto(body);
     validarExtraida(extra, jornadaObjetivo);
+    if (targetOnly) {
+      const ownName = (comp.equipos || []).find(name => norm(name).includes('dorneda'));
+      if (!ownName) throw new Error('No se pudo identificar el nombre oficial del Dorneda.');
+      extra.partidos = extra.partidos.filter(p =>
+        norm(p.local) === norm(ownName) || norm(p.visitante) === norm(ownName)
+      );
+      if (extra.partidos.length !== 1) {
+        throw new Error('FUTGAL no devolvió exactamente un partido del Dorneda en J' + jornadaObjetivo + '.');
+      }
+    }
 
     const resultadosLeidos =
       aplicarJornadaACompeticion(
@@ -464,7 +478,7 @@ function actualizarCheckpoint(path, numero, extra) {
     comp.ultimaActualizacionRapida = {
       fecha: comp.fechaExtraccion,
       jornada: jornadaObjetivo,
-      partidos: 8,
+      partidos: extra.partidos.length,
       resultadosLeidos,
       actasConsultadas: 0,
       goleadoresActualizados: false
