@@ -37,3 +37,10 @@ test('a fixture older than two hours is no longer presented as live', () => {
   const stale = fixture(121);
   assert.equal(isLiveFixture(stale, now), false);
 });
+
+test('source_date supports both FUTGAL date formats when kickoff is absent', () => {
+  const ddmmyyyy = {id:'ddmmyyyy',kickoff:null,source_date:'14-12-2026',source_time:'13:00',status:'PROGRAMADO',home_score:null};
+  const iso = {id:'iso',kickoff:null,source_date:'2026-12-14',source_time:'13:00',status:'PROGRAMADO',home_score:null};
+  assert.equal(nextFixture([ddmmyyyy], now).id, 'ddmmyyyy');
+  assert.equal(nextFixture([iso], now).id, 'iso');
+});
