@@ -40,9 +40,11 @@ export default function SyncControl({db,onRefresh}){
   dispatching.current=true;
   B(true);A(true);M('Solicitando actualización de jornada…');
   const requestId=Date.now()+'-'+Math.random().toString(36).slice(2,10);
+  let submitted=false,finished=false;
   try{
    const dispatch=await db.functions.invoke('futgal-sync',{body:{action:'dispatch',request_id:requestId}});
    if(dispatch.error||!dispatch.data?.requested)throw Error(dispatch.data?.error||'No se pudo solicitar la actualización.');
+   submitted=true;
    M('Actualizando jornada…');
    const deadline=Date.now()+12*60*1000;
    let found=false;
@@ -53,7 +55,7 @@ export default function SyncControl({db,onRefresh}){
     if(!state.data.found)continue;
     found=true;
     if(state.data.active)continue;
-    A(false);
+    A(false);finished=true;
     if(state.data.conclusion==='success'){
      L(state.data.lastSuccess||new Date().toISOString());
      M('Jornada actualizada correctamente.');
@@ -66,7 +68,7 @@ export default function SyncControl({db,onRefresh}){
    throw Error('La actualización sigue sin finalizar. Puedes consultar GitHub Actions; no se ha marcado como correcta.');
   }catch(e){
    M(e.message||'No se pudo completar la actualización.');
-   K(false);
+   if(!submitted||finished){A(false);K(true)}else{A(true);K(false)}
   }finally{
    dispatching.current=false;
    B(false);
