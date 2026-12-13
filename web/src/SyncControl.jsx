@@ -16,7 +16,7 @@ export default function SyncControl({db,onRefresh}){
   if(pending.current||dispatching.current)return null;
   pending.current=true;
   try{
-   const r=await db.functions.invoke('futgal-sync',{body:{action:'status',...(request_id?{request_id}:{})}});
+   const r=await db.functions.invoke('futgal-sync',{body:{action:'status',...(request_id?{request_id}:{scope:'quick'})}});
    if(r.error||!r.data)throw Error('status');
    if(mounted.current&&!request_id){A(!!r.data.active);L(r.data.lastSuccess||null);K(true);}
    return r.data;
