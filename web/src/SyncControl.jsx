@@ -46,13 +46,12 @@ export default function SyncControl({db,onRefresh}){
    if(dispatch.error||!dispatch.data?.requested)throw Error(dispatch.data?.error||'No se pudo solicitar la actualización.');
    submitted=true;
    M('Actualizando jornada…');
-   const deadline=Date.now()+12*60*1000;
-   let found=false;
-   while(Date.now()<deadline){
+   let found=false,waitingSince=Date.now();
+   while(mounted.current){
     await new Promise(resolve=>setTimeout(resolve,4000));
     const state=await db.functions.invoke('futgal-sync',{body:{action:'status',request_id:requestId}});
     if(state.error||!state.data)continue;
-    if(!state.data.found)continue;
+    if(!state.data.found){if(Date.now()-waitingSince>30000)M('Solicitud enviada; esperando a que GitHub Actions inicie la ejecución…');continue;}
     found=true;
     if(state.data.active)continue;
     A(false);finished=true;
@@ -64,22 +63,22 @@ export default function SyncControl({db,onRefresh}){
     }
     throw Error('La actualización terminó con estado '+(state.data.conclusion||state.data.status||'desconocido')+'.');
    }
+   if(!mounted.current)return;
    if(!found)throw Error('GitHub Actions no confirmó la ejecución. Comprueba el estado antes de volver a solicitarla.');
-   throw Error('La actualización sigue sin finalizar. Puedes consultar GitHub Actions; no se ha marcado como correcta.');
   }catch(e){
    M(e.message||'No se pudo completar la actualización.');
    if(!submitted||finished){A(false);K(true)}else{A(true);K(false)}
   }finally{
    dispatching.current=false;
-   B(false);
-   if(mounted.current&&!known)status();
+   if(mounted.current){B(false);if(!known)status();}
   }
  }
 
  return <span className="sync-control" style={{display:'inline-flex',alignItems:'center',gap:8}}>
   <button type="button" disabled={busy||active||!known} title={last?'Última actualización: '+new Date(last).toLocaleString('es-ES'):'Actualizar jornada'} aria-label={busy?'Actualizando jornada':'Actualizar jornada'} onClick={run}>
-   {busy?<span className="sync-spinner" aria-hidden="true"/>:'↻'}
+   {busy||active?<span className="sync-spinner" aria-hidden="true"/>:'↻'}
   </button>
+  {active&&!busy&&<small role="status">Actualización de jornada en curso…</small>}
   {msg&&<small role={known?'status':'alert'}>{msg}</small>}
   {known&&last&&!active&&Date.now()-Date.parse(last)>48*3600000&&<small role="status">Aviso: última actualización correcta hace más de 48 horas.</small>}
  </span>;
