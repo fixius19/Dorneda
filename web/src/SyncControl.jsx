@@ -1,8 +1,83 @@
-import React,{useEffect,useState,useRef} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
+
 export default function SyncControl({db,onRefresh}){
-const [busy,B]=useState(false),[active,A]=useState(false),[last,L]=useState(null),[msg,M]=useState(''),[known,K]=useState(false);
-const previous=useRef(null),refresh=useRef(onRefresh),pending=useRef(false),dispatching=useRef(false),mounted=useRef(false);refresh.current=onRefresh;
-async function status(){if(pending.current||dispatching.current||document.hidden)return;pending.current=true;try{const r=await db.functions.invoke('futgal-sync',{body:{action:'status'}});if(!mounted.current)return;if(r.error||typeof r.data?.active!=='boolean')throw Error('status');A(r.data.active);L(r.data.lastSuccess);K(true);if(previous.current&&r.data.lastSuccess&&previous.current!==r.data.lastSuccess){refresh.current?.();M('Datos actualizados')}previous.current=r.data.lastSuccess}catch{if(mounted.current){K(false);M('Aviso de administración: no se pudo consultar el estado de Futgal')}}finally{pending.current=false}}
-useEffect(()=>{mounted.current=true;status();const t=setInterval(status,30000);document.addEventListener('visibilitychange',status);return()=>{mounted.current=false;clearInterval(t);document.removeEventListener('visibilitychange',status)}},[db]);
-async function run(){if(dispatching.current||pending.current||!known||active||!confirm('¿Solicitar sincronización de Futgal?'))return;dispatching.current=true;B(true);try{const r=await db.functions.invoke('futgal-sync',{body:{action:'dispatch'}});if(r.error||!r.data?.requested)throw Error('dispatch');A(true);M('Sincronización solicitada. Puede tardar varios minutos.')}catch{K(false);M('No se pudo confirmar la solicitud. Se comprobará el estado antes de reintentar.')}finally{dispatching.current=false;B(false)}}
-return <span style={{display:'inline-flex',alignItems:'center',gap:6}}><button type="button" disabled={busy||active||!known} title={last?'Última sincronización: '+new Date(last).toLocaleString('es-ES'):'Actualizar Futgal'} aria-label="Actualizar Futgal" onClick={run}>↻</button>{msg&&<small role={known?'status':'alert'}>{msg}</small>}{known&&last&&!active&&Date.now()-Date.parse(last)>48*3600000&&<small role="status">Aviso: última sincronización correcta hace más de 48 horas.</small>}</span>}
+ const [busy,B]=useState(false);
+ const [active,A]=useState(false);
+ const [last,L]=useState(null);
+ const [msg,M]=useState('');
+ const [known,K]=useState(false);
+ const mounted=useRef(false);
+ const dispatching=useRef(false);
+ const pending=useRef(false);
+ const refresh=useRef(onRefresh);
+ refresh.current=onRefresh;
+
+ async function status(request_id){
+  if(pending.current||dispatching.current)return null;
+  pending.current=true;
+  try{
+   const r=await db.functions.invoke('futgal-sync',{body:{action:'status',...(request_id?{request_id}:{})}});
+   if(r.error||!r.data)throw Error('status');
+   if(mounted.current&&!request_id){A(!!r.data.active);L(r.data.lastSuccess||null);K(true);}
+   return r.data;
+  }catch{
+   if(mounted.current&&!request_id){K(false);M('No se pudo consultar el estado de GitHub Actions.');}
+   return null;
+  }finally{pending.current=false;}
+ }
+
+ useEffect(()=>{
+  mounted.current=true;
+  status();
+  const timer=setInterval(()=>{if(!document.hidden)status()},30000);
+  document.addEventListener('visibilitychange',status);
+  return()=>{mounted.current=false;clearInterval(timer);document.removeEventListener('visibilitychange',status)};
+ },[db]);
+
+ async function run(){
+  if(dispatching.current||pending.current||!known||active||!confirm('¿Actualizar únicamente la jornada en curso?'))return;
+  dispatching.current=true;
+  B(true);A(true);M('Solicitando actualización de jornada…');
+  const requestId=Date.now()+'-'+Math.random().toString(36).slice(2,10);
+  try{
+   const dispatch=await db.functions.invoke('futgal-sync',{body:{action:'dispatch',request_id:requestId}});
+   if(dispatch.error||!dispatch.data?.requested)throw Error(dispatch.data?.error||'No se pudo solicitar la actualización.');
+   M('Actualizando jornada…');
+   const deadline=Date.now()+12*60*1000;
+   let found=false;
+   while(Date.now()<deadline){
+    await new Promise(resolve=>setTimeout(resolve,4000));
+    const state=await db.functions.invoke('futgal-sync',{body:{action:'status',request_id:requestId}});
+    if(state.error||!state.data)continue;
+    if(!state.data.found)continue;
+    found=true;
+    if(state.data.active)continue;
+    A(false);
+    if(state.data.conclusion==='success'){
+     L(state.data.lastSuccess||new Date().toISOString());
+     M('Jornada actualizada correctamente.');
+     refresh.current?.();
+     return;
+    }
+    throw Error('La actualización terminó con estado '+(state.data.conclusion||state.data.status||'desconocido')+'.');
+   }
+   if(!found)throw Error('GitHub Actions no confirmó la ejecución. Comprueba el estado antes de volver a solicitarla.');
+   throw Error('La actualización sigue sin finalizar. Puedes consultar GitHub Actions; no se ha marcado como correcta.');
+  }catch(e){
+   M(e.message||'No se pudo completar la actualización.');
+   K(false);
+  }finally{
+   dispatching.current=false;
+   B(false);
+   if(mounted.current&&!known)status();
+  }
+ }
+
+ return <span className="sync-control" style={{display:'inline-flex',alignItems:'center',gap:8}}>
+  <button type="button" disabled={busy||active||!known} title={last?'Última actualización: '+new Date(last).toLocaleString('es-ES'):'Actualizar jornada'} aria-label={busy?'Actualizando jornada':'Actualizar jornada'} onClick={run}>
+   {busy?<span className="sync-spinner" aria-hidden="true"/>:'↻'}
+  </button>
+  {msg&&<small role={known?'status':'alert'}>{msg}</small>}
+  {known&&last&&!active&&Date.now()-Date.parse(last)>48*3600000&&<small role="status">Aviso: última actualización correcta hace más de 48 horas.</small>}
+ </span>;
+}
