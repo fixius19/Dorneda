@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   live-refresh:
-    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2'
+    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2' && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
