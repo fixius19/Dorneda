@@ -22,6 +22,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      - name: Comprobar permiso de escritura en producción
+        if: vars.DORNEDA_V2_WRITES_ENABLED != 'true'
+        run: |
+          echo '::error::Las escrituras de Dorneda están deshabilitadas por seguridad.'
+          exit 1
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: dorneda-v2
