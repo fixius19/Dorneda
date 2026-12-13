@@ -33,5 +33,3 @@ jobs:
           node scripts/import-snapshot.mjs
           node --check tools/futgal/sync-player-stats.js
           node --check tools/futgal/actualizar-futgal-rapido.js
-          npm ci --prefix web --no-audit --no-fund
-          npm run build --prefix web
