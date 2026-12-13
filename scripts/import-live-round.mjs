@@ -31,7 +31,7 @@ const fixtures=targetId?allFixtures.filter(x=>x.id===targetId):allFixtures;
 if(targetId&&(fixtures.length!==1||!own.some(x=>x.id===targetId))) throw Error('Requested target is not the Dorneda fixture in this round');
 
 const headers={apikey:key,'Content-Type':'application/json'};
-const query=await fetch(url+'/rest/v1/matches?select=id,status,home_score,away_score&id=in.('+fixtures.map(x=>x.id).join(',')+')',{headers,signal:AbortSignal.timeout(20000)});
+const query=await fetch(url+'/rest/v1/matches?select=id,status,home_score,away_score,kickoff,source_date,source_time,venue&id=in.('+fixtures.map(x=>x.id).join(',')+')',{headers,signal:AbortSignal.timeout(20000)});
 if(!query.ok) throw Error('Could not read current round: HTTP '+query.status);
 const current=await query.json();
 if(current.length!==fixtures.length) throw Error('The database does not contain all selected matches of this round');
@@ -52,22 +52,25 @@ const results=await Promise.all(fixtures.map(async ({id,p})=>{
  }
  if(p.estado==='FINALIZADO') payload.status='FINALIZADO';
  else if(old.status==='FINALIZADO') payload.status='FINALIZADO';
- if(p.acta?.url) payload.report_url=p.acta.url;
  Object.keys(payload).forEach(k=>payload[k]===undefined&&delete payload[k]);
  const filters=new URLSearchParams({id:'eq.'+id});
  filters.set('status',old.status==null?'is.null':'eq.'+old.status);
  filters.set('home_score',old.home_score==null?'is.null':'eq.'+old.home_score);
  filters.set('away_score',old.away_score==null?'is.null':'eq.'+old.away_score);
+ filters.set('kickoff',old.kickoff==null?'is.null':'eq.'+old.kickoff);
+ filters.set('source_date',old.source_date==null?'is.null':'eq.'+old.source_date);
+ filters.set('source_time',old.source_time==null?'is.null':'eq.'+old.source_time);
+ filters.set('venue',old.venue==null?'is.null':'eq.'+old.venue);
  const res=await fetch(url+'/rest/v1/matches?'+filters.toString(),{
   method:'PATCH',headers:{...headers,Prefer:'return=representation'},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)
  });
  if(!res.ok) throw Error('Failed to update '+id+': HTTP '+res.status);
  const rows=await res.json();
  if(rows.length===1) return rows[0];
- const latestRes=await fetch(url+'/rest/v1/matches?select=id,status,home_score,away_score&id=eq.'+encodeURIComponent(id),{headers,signal:AbortSignal.timeout(15000)});
+ const latestRes=await fetch(url+'/rest/v1/matches?select=id,status,home_score,away_score,kickoff,source_date,source_time,venue&id=eq.'+encodeURIComponent(id),{headers,signal:AbortSignal.timeout(15000)});
  if(!latestRes.ok) throw Error('Could not verify concurrent update for '+id);
  const latest=await latestRes.json();
- if(latest.length===1&&(String(latest[0].status||'').toUpperCase()==='FINALIZADO'||latest[0].status!==old.status||latest[0].home_score!==old.home_score||latest[0].away_score!==old.away_score)) return latest[0];
+ if(latest.length===1&&(String(latest[0].status||'').toUpperCase()==='FINALIZADO'||latest[0].status!==old.status||latest[0].home_score!==old.home_score||latest[0].away_score!==old.away_score||latest[0].kickoff!==old.kickoff||latest[0].source_date!==old.source_date||latest[0].source_time!==old.source_time||latest[0].venue!==old.venue)) return latest[0];
  throw Error('Update was not confirmed for '+id);
 }));
 console.log(JSON.stringify({round,scope:targetId?'DORNEDA_ONLY':'ROUND',updated:results.length,dornedaMatch:own[0].id,finished:results.filter(x=>x.status==='FINALIZADO').length}));
