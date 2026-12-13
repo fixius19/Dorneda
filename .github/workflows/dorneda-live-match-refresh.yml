@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: dorneda-live-match-refresh
+  group: dorneda-v2-supabase-import
   cancel-in-progress: false
 
 jobs:
