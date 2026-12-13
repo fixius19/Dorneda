@@ -37,6 +37,7 @@ const current=await query.json();
 if(current.length!==fixtures.length) throw Error('The database does not contain all selected matches of this round');
 const currentById=new Map(current.map(x=>[x.id,x]));
 
+let updatedCount=0;
 const results=await Promise.all(fixtures.map(async ({id,p})=>{
  const old=currentById.get(id);
  if(String(old.status||'').toUpperCase()==='FINALIZADO') return old;
@@ -65,11 +66,11 @@ const results=await Promise.all(fixtures.map(async ({id,p})=>{
  });
  if(!res.ok) throw Error('Failed to update '+id+': HTTP '+res.status);
  const rows=await res.json();
- if(rows.length===1) return rows[0];
+ if(rows.length===1){updatedCount++;return rows[0];}
  const latestRes=await fetch(url+'/rest/v1/matches?select=id,status,home_score,away_score,kickoff,source_date,source_time,venue&id=eq.'+encodeURIComponent(id),{headers,signal:AbortSignal.timeout(15000)});
  if(!latestRes.ok) throw Error('Could not verify concurrent update for '+id);
  const latest=await latestRes.json();
  if(latest.length===1&&(String(latest[0].status||'').toUpperCase()==='FINALIZADO'||latest[0].status!==old.status||latest[0].home_score!==old.home_score||latest[0].away_score!==old.away_score||latest[0].kickoff!==old.kickoff||latest[0].source_date!==old.source_date||latest[0].source_time!==old.source_time||latest[0].venue!==old.venue)) return latest[0];
  throw Error('Update was not confirmed for '+id);
 }));
-console.log(JSON.stringify({round,scope:targetId?'DORNEDA_ONLY':'ROUND',updated:results.length,dornedaMatch:own[0].id,finished:results.filter(x=>x.status==='FINALIZADO').length}));
+console.log(JSON.stringify({round,scope:targetId?'DORNEDA_ONLY':'ROUND',selected:results.length,updated:updatedCount,dornedaMatch:own[0].id,finished:results.filter(x=>x.status==='FINALIZADO').length}));
