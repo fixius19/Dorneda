@@ -81,7 +81,7 @@ export default function SyncControl({db,onRefresh}){
  }
 
  return <span className="sync-control" style={{display:'inline-flex',alignItems:'center',gap:8}}>
-  <button type="button" disabled={busy||active||!known} title={last?'Última actualización: '+new Date(last).toLocaleString('es-ES'):'Actualizar jornada'} aria-label={busy?'Actualizando jornada':'Actualizar jornada'} onClick={run}>
+  <button type="button" disabled={busy||active||!known} title={last?'Última actualización: '+new Date(last).toLocaleString('es-ES'):'Actualizar jornada'} aria-label={busy||active?'Actualizando jornada':'Actualizar jornada'} onClick={run}>
    {busy||active?<span className="sync-spinner" aria-hidden="true"/>:'↻'}
   </button>
   {active&&!busy&&<small role="status">Actualización de jornada en curso…</small>}
