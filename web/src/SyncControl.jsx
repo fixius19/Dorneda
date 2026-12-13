@@ -9,7 +9,7 @@ export default function SyncControl({db,onRefresh}){
  const mounted=useRef(false);
  const dispatching=useRef(false);
  const pending=useRef(false);
- const previous=useRef(null);
+ const previous=useRef({last:null,active:false});
  const refresh=useRef(onRefresh);
  refresh.current=onRefresh;
 
@@ -22,8 +22,8 @@ export default function SyncControl({db,onRefresh}){
    if(mounted.current&&!request_id){
     const latest=r.data.lastSuccess||null;
     A(!!r.data.active);L(latest);K(true);
-    if(previous.current&&latest&&previous.current!==latest)refresh.current?.();
-    previous.current=latest;
+    if((previous.current.active&&!r.data.active)||(previous.current.last&&latest&&previous.current.last!==latest))refresh.current?.();
+    previous.current={last:latest,active:!!r.data.active};
    }
    return r.data;
   }catch{
