@@ -20,8 +20,7 @@ export function nextFixture(games, now = Date.now()) {
     timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit'
   });
   return (games || [])
-    .filter(match => match.home_score == null && match.status !== 'FINALIZADO' &&
-      match.status !== 'SUSPENDIDO' && match.source_date &&
+    .filter(match => match.home_score == null && !['FINALIZADO','SUSPENDIDO'].includes(String(match.status||'').toUpperCase()) && fixtureDay(match) &&
       (fixtureDay(match) > today || fixtureDay(match) === today &&
         (!fixtureTime(match) || fixtureTime(match) > clock)))
     .sort((a, b) => (fixtureDay(a) + 'T' + (fixtureTime(a) || '23:59'))
