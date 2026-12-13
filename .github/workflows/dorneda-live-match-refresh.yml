@@ -3,7 +3,7 @@ run-name: Dorneda live refresh · ${{ github.event.schedule || 'manual' }}
 
 on:
   schedule:
-    - cron: '*/5 8-23 * * *'
+    - cron: '*/5 7-23 * * *'
       timezone: Europe/Madrid
 
 permissions:
