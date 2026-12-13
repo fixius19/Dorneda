@@ -39,6 +39,7 @@ const currentById=new Map(current.map(x=>[x.id,x]));
 
 const results=await Promise.all(fixtures.map(async ({id,p})=>{
  const old=currentById.get(id);
+ if(String(old.status||'').toUpperCase()==='FINALIZADO') return old;
  const payload={
   source_date:p.fecha??null,
   source_time:p.hora??null,
@@ -53,12 +54,20 @@ const results=await Promise.all(fixtures.map(async ({id,p})=>{
  else if(old.status==='FINALIZADO') payload.status='FINALIZADO';
  if(p.acta?.url) payload.report_url=p.acta.url;
  Object.keys(payload).forEach(k=>payload[k]===undefined&&delete payload[k]);
- const res=await fetch(url+'/rest/v1/matches?id=eq.'+encodeURIComponent(id),{
+ const filters=new URLSearchParams({id:'eq.'+id});
+ filters.set('status',old.status==null?'is.null':'eq.'+old.status);
+ filters.set('home_score',old.home_score==null?'is.null':'eq.'+old.home_score);
+ filters.set('away_score',old.away_score==null?'is.null':'eq.'+old.away_score);
+ const res=await fetch(url+'/rest/v1/matches?'+filters.toString(),{
   method:'PATCH',headers:{...headers,Prefer:'return=representation'},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)
  });
  if(!res.ok) throw Error('Failed to update '+id+': HTTP '+res.status);
  const rows=await res.json();
- if(rows.length!==1) throw Error('Update was not confirmed for '+id);
- return rows[0];
+ if(rows.length===1) return rows[0];
+ const latestRes=await fetch(url+'/rest/v1/matches?select=id,status,home_score,away_score&id=eq.'+encodeURIComponent(id),{headers,signal:AbortSignal.timeout(15000)});
+ if(!latestRes.ok) throw Error('Could not verify concurrent update for '+id);
+ const latest=await latestRes.json();
+ if(latest.length===1&&(String(latest[0].status||'').toUpperCase()==='FINALIZADO'||latest[0].status!==old.status||latest[0].home_score!==old.home_score||latest[0].away_score!==old.away_score)) return latest[0];
+ throw Error('Update was not confirmed for '+id);
 }));
 console.log(JSON.stringify({round,scope:targetId?'DORNEDA_ONLY':'ROUND',updated:results.length,dornedaMatch:own[0].id,finished:results.filter(x=>x.status==='FINALIZADO').length}));
