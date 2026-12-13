@@ -14,9 +14,28 @@ Deno.serve(async req=>{
  const token=Deno.env.get('FUTGAL_GITHUB_TOKEN');
  if(!token)return reply({error:'Sincronización manual pendiente de configuración'},503);
  const workflow='https://api.github.com/repos/fixius19/Dorneda/actions/workflows/actualizar-futgal-rapido.yml';
+ const fullWorkflow='https://api.github.com/repos/fixius19/Dorneda/actions/workflows/futgal-v2-sync.yml';
  const headers={Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'};
  try{
   const body=await req.json();
+  if(body.action==='health'){
+   const healthResponse=await fetch(fullWorkflow+'/runs?branch=dorneda-v2&per_page=30',{headers,signal:AbortSignal.timeout(12000)});
+   if(!healthResponse.ok)return reply({error:'No se pudo consultar GitHub'},502);
+   const fullRuns=(await healthResponse.json()).workflow_runs||[];
+   const fullActive=fullRuns.some((r:any)=>r.status!=='completed');
+   const last=fullRuns.find((r:any)=>r.conclusion==='success'&&(r.event==='schedule'||r.event==='workflow_dispatch'&&r.display_title==='Sincronización Futgal con escritura'));
+   const summarize=(items:any[])=>items.slice(0,20).map((r:any)=>{
+    const start=Date.parse(r.run_started_at),end=Date.parse(r.updated_at);
+    return {id:r.id,status:r.status,conclusion:r.conclusion,startedAt:r.run_started_at,finishedAt:r.status==='completed'?r.updated_at:null,elapsedSeconds:r.status==='completed'&&Number.isFinite(start)&&Number.isFinite(end)&&end>=start?Math.round((end-start)/1000):null};
+   });
+   const history=summarize(fullRuns.filter((r:any)=>r.event==='schedule'||r.event==='workflow_dispatch'&&r.display_title==='Sincronización Futgal con escritura'));
+   let cupHistory=null;
+   try{
+    const cup=await fetch('https://api.github.com/repos/fixius19/Dorneda/actions/workflows/futgal-discovery.yml/runs?branch=dorneda-v2&per_page=30',{headers,signal:AbortSignal.timeout(10000)});
+    if(cup.ok){const data=await cup.json();cupHistory=summarize((data.workflow_runs||[]).filter((r:any)=>r.event==='schedule'));}
+   }catch{/* Preserve league diagnostics if cup is unavailable. */}
+   return reply({active:fullActive,lastSuccess:last?.updated_at??null,history,cupHistory});
+  }
   const res=await fetch(workflow+'/runs?branch=dorneda-v2&per_page=30',{headers,signal:AbortSignal.timeout(12000)});
   if(!res.ok)return reply({error:'No se pudo consultar GitHub Actions'},502);
   const runs=(await res.json()).workflow_runs||[];
