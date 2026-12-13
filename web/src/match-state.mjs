@@ -1,8 +1,8 @@
 export const LIVE_MATCH_WINDOW_MS = 2 * 60 * 60 * 1000;
 
 export function isLiveFixture(match, now = Date.now()) {
-  if (!match || match.status === 'FINALIZADO' || match.status === 'SUSPENDIDO') return false;
-  if (match.home_score != null || match.away_score != null) return false;
+  const status=String(match?.status||'').toUpperCase();
+  if (!match || status === 'FINALIZADO' || status === 'SUSPENDIDO') return false;
   const kickoff = Date.parse(match.kickoff || '');
   if (!Number.isFinite(kickoff)) return false;
   const elapsed = now - kickoff;
