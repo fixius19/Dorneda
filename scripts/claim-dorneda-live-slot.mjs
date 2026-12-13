@@ -1,3 +1,4 @@
+import {dueDornedaLiveRefreshOffset} from './dorneda-live-window.mjs';
 import {writeFile} from 'node:fs/promises';
 
 const url=process.env.SUPABASE_URL;
@@ -16,12 +17,11 @@ const headers={apikey:key,Authorization:'Bearer '+key};
 const res=await fetch(url+'/rest/v1/matches?'+params,{headers,signal:AbortSignal.timeout(15000)});
 if(!res.ok) throw Error('Could not inspect Dorneda fixtures: HTTP '+res.status);
 const matches=await res.json();
-const slots=[45,50,55,120,125,130,135,140,145];
 let due=null;
 for(const match of matches){
  if(match.status==='FINALIZADO'||!match.kickoff)continue;
  const elapsed=(now-Date.parse(match.kickoff))/60000;
- const slot=slots.find(n=>elapsed>=n&&elapsed<n+5);
+ const slot=dueDornedaLiveRefreshOffset(elapsed);
  if(slot!==undefined){due={match,slot};break;}
 }
 const output=process.env.GITHUB_OUTPUT;
