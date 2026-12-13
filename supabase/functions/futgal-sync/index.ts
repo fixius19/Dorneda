@@ -36,6 +36,28 @@ Deno.serve(async req=>{
    }catch{/* Preserve league diagnostics if cup is unavailable. */}
    return reply({active:fullActive,lastSuccess:last?.updated_at??null,history,cupHistory});
   }
+  // Compatibilidad temporal con clientes anteriores a la actualización rápida.
+  if(body.action==='status'&&!body.request_id&&body.scope!=='quick'){
+   const legacy=await fetch(fullWorkflow+'/runs?branch=dorneda-v2&per_page=30',{headers,signal:AbortSignal.timeout(12000)});
+   if(!legacy.ok)return reply({error:'No se pudo consultar GitHub'},502);
+   const legacyRuns=(await legacy.json()).workflow_runs||[];
+   const last=legacyRuns.find((r:any)=>r.conclusion==='success'&&(r.event==='schedule'||r.event==='workflow_dispatch'&&r.display_title==='Sincronización Futgal con escritura'));
+   return reply({active:legacyRuns.some((r:any)=>r.status!=='completed'),lastSuccess:last?.updated_at??null});
+  }
+  if(body.action==='dispatch'&&!body.request_id){
+   const legacy=await fetch(fullWorkflow+'/runs?branch=dorneda-v2&per_page=30',{headers,signal:AbortSignal.timeout(12000)});
+   if(!legacy.ok)return reply({error:'No se pudo consultar GitHub'},502);
+   const legacyRuns=(await legacy.json()).workflow_runs||[];
+   if(legacyRuns.some((r:any)=>r.status!=='completed'))return reply({error:'Ya existe una sincronización en curso'},409);
+   const serviceKey=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+   if(!serviceKey)return reply({error:'Sincronización pendiente de configuración'},503);
+   const service=createClient(Deno.env.get('SUPABASE_URL')!,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
+   const reservation=await service.rpc('reserve_futgal_dispatch');
+   if(reservation.error)return reply({error:'No se pudo reservar la sincronización'},503);
+   if(reservation.data!==true)return reply({error:'Ya existe una solicitud reciente'},409);
+   const dispatch=await fetch(fullWorkflow+'/dispatches',{method:'POST',headers,body:JSON.stringify({ref:'dorneda-v2',inputs:{apply:true}}),signal:AbortSignal.timeout(12000)});
+   return dispatch.ok?reply({requested:true}):reply({error:'GitHub rechazó la solicitud'},502);
+  }
   const res=await fetch(workflow+'/runs?branch=dorneda-v2&per_page=30',{headers,signal:AbortSignal.timeout(12000)});
   if(!res.ok)return reply({error:'No se pudo consultar GitHub Actions'},502);
   const runs=(await res.json()).workflow_runs||[];
