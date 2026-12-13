@@ -19,7 +19,7 @@ if(!res.ok) throw Error('Could not inspect Dorneda fixtures: HTTP '+res.status);
 const matches=await res.json();
 let due=null;
 for(const match of matches){
- if(match.status==='FINALIZADO'||!match.kickoff)continue;
+ if(['FINALIZADO','SUSPENDIDO'].includes(String(match.status||'').toUpperCase())||!match.kickoff)continue;
  const elapsed=(now-Date.parse(match.kickoff))/60000;
  const slot=dueDornedaLiveRefreshOffset(elapsed);
  if(slot!==null){due={match,slot};break;}
