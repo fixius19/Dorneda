@@ -41,8 +41,8 @@ const results=await Promise.all(fixtures.map(async ({id,p})=>{
  const old=currentById.get(id);
  if(String(old.status||'').toUpperCase()==='FINALIZADO') return old;
  const payload={
-  source_date:p.fecha??null,
-  source_time:p.hora??null,
+  source_date:p.fecha??undefined,
+  source_time:p.hora??undefined,
   kickoff:officialKickoff(p.fecha,p.hora)??undefined,
   venue:p.campo??undefined
  };
@@ -51,7 +51,6 @@ const results=await Promise.all(fixtures.map(async ({id,p})=>{
   payload.away_score=p.resultado.visitante;
  }
  if(p.estado==='FINALIZADO') payload.status='FINALIZADO';
- else if(old.status==='FINALIZADO') payload.status='FINALIZADO';
  Object.keys(payload).forEach(k=>payload[k]===undefined&&delete payload[k]);
  const filters=new URLSearchParams({id:'eq.'+id});
  filters.set('status',old.status==null?'is.null':'eq.'+old.status);
