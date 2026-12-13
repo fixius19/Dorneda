@@ -17,21 +17,24 @@ const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,24);
 const ids=teamLookup(data.equipos,norm,hash);
 if(ids.size!==16) throw Error('Invalid team mapping');
 
-const fixtures=jornada.partidos.map(p=>{
+const allFixtures=jornada.partidos.map(p=>{
  const home=ids.get(norm(p.local)),away=ids.get(norm(p.visitante));
  if(!home||!away||home===away) throw Error('Unknown or invalid team in round');
  const pair=home+':'+away;
  return {id:'2026-2027-liga-'+hash(pair),p,home,away};
 });
-if(new Set(fixtures.map(x=>x.id)).size!==8) throw Error('Duplicate fixture IDs');
-const own=fixtures.filter(x=>x.home==='3990553'||x.away==='3990553');
+if(new Set(allFixtures.map(x=>x.id)).size!==8) throw Error('Duplicate fixture IDs');
+const own=allFixtures.filter(x=>x.home==='3990553'||x.away==='3990553');
 if(own.length!==1) throw Error('The active round must contain exactly one Dorneda fixture');
+const targetId=process.env.FUTGAL_TARGET_MATCH_ID||'';
+const fixtures=targetId?allFixtures.filter(x=>x.id===targetId):allFixtures;
+if(targetId&&(fixtures.length!==1||!own.some(x=>x.id===targetId))) throw Error('Requested target is not the Dorneda fixture in this round');
 
 const headers={apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'};
 const query=await fetch(url+'/rest/v1/matches?select=id,status,home_score,away_score&id=in.('+fixtures.map(x=>x.id).join(',')+')',{headers,signal:AbortSignal.timeout(20000)});
 if(!query.ok) throw Error('Could not read current round: HTTP '+query.status);
 const current=await query.json();
-if(current.length!==8) throw Error('The database does not contain all eight matches of this round');
+if(current.length!==fixtures.length) throw Error('The database does not contain all selected matches of this round');
 const currentById=new Map(current.map(x=>[x.id,x]));
 
 const results=await Promise.all(fixtures.map(async ({id,p})=>{
@@ -58,4 +61,4 @@ const results=await Promise.all(fixtures.map(async ({id,p})=>{
  if(rows.length!==1) throw Error('Update was not confirmed for '+id);
  return rows[0];
 }));
-console.log(JSON.stringify({round,updated:results.length,dornedaMatch:own[0].id,finished:results.filter(x=>x.status==='FINALIZADO').length}));
+console.log(JSON.stringify({round,scope:targetId?'DORNEDA_ONLY':'ROUND',updated:results.length,dornedaMatch:own[0].id,finished:results.filter(x=>x.status==='FINALIZADO').length}));
