@@ -300,3 +300,8 @@ select:focus-visible,summary:focus-visible,textarea:focus-visible{outline:3px so
 .club-experience .club-publication {border-inline-start:4px solid #b91c1c;padding:1rem;border-radius:12px}
 @media (prefers-reduced-motion:no-preference){.club-experience button{transition:filter .15s ease}.club-experience button:hover{filter:brightness(1.1)}}
 @media(max-width:600px){.club-experience button{max-width:100%;white-space:normal}.club-experience article{padding:.75rem}}
+
+.live-match-status{font-weight:800;letter-spacing:.08em;color:#16834a;text-align:center;padding:6px 10px;border-radius:999px;background:color-mix(in srgb,#16834a 12%,transparent)}
+
+.sync-spinner{display:inline-block;width:17px;height:17px;border:2.5px solid var(--line);border-top-color:var(--club);border-radius:50%;animation:dorneda-spin .8s linear infinite;vertical-align:middle}
+@media(prefers-reduced-motion:reduce){.sync-spinner{animation:none}}

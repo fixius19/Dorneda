@@ -1,0 +1,63 @@
+name: Dorneda · actualizaciones de partido en directo
+run-name: Dorneda live refresh · ${{ github.event.schedule || 'manual' }}
+
+on:
+  schedule:
+    - cron: '*/5 7-23 * * *'
+      timezone: Europe/Madrid
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dorneda-live-match-refresh
+  cancel-in-progress: false
+
+jobs:
+  live-refresh:
+    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2' && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: dorneda-v2
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22'
+      - name: Detectar y reservar la consulta que corresponde
+        id: slot
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node scripts/claim-dorneda-live-slot.mjs
+      - name: Instalar Playwright solo cuando hay consulta pendiente
+        if: steps.slot.outputs.match_id != ''
+        working-directory: tools/futgal
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Consultar FUTGAL solo para el partido del Dorneda
+        if: steps.slot.outputs.match_id != ''
+        working-directory: tools/futgal
+        env:
+          CI: 'true'
+          TZ: Europe/Madrid
+          FUTGAL_TARGET_DORNEDA_ONLY: 'true'
+          FUTGAL_TARGET_ROUND: ${{ steps.slot.outputs.round_number }}
+        run: node actualizar-futgal-rapido.js
+      - name: Guardar exclusivamente el partido del Dorneda
+        if: steps.slot.outputs.match_id != ''
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          FUTGAL_TARGET_MATCH_ID: ${{ steps.slot.outputs.match_id }}
+        run: node scripts/import-live-round.mjs
+      - name: Resumen
+        if: always()
+        run: |
+          echo "Partido: ${{ steps.slot.outputs.match_id || 'ninguno' }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Jornada: ${{ steps.slot.outputs.round_number || '—' }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Franja: +${{ steps.slot.outputs.offset_minutes || '—' }} minutos" >> "$GITHUB_STEP_SUMMARY"
+          echo "Resultado: ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
