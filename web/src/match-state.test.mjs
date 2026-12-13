@@ -19,10 +19,10 @@ test('a scheduled match remains live from kickoff for less than two hours', () =
   assert.equal(LIVE_MATCH_WINDOW_MS, 7200000);
 });
 
-test('finished, suspended and scored matches never appear live', () => {
+test('finished and suspended matches never appear live, but an in-play score does', () => {
   assert.equal(isLiveFixture(fixture(20, {status:'FINALIZADO'}), now), false);
   assert.equal(isLiveFixture(fixture(20, {status:'SUSPENDIDO'}), now), false);
-  assert.equal(isLiveFixture(fixture(20, {home_score:1,away_score:0}), now), false);
+  assert.equal(isLiveFixture(fixture(20, {home_score:1,away_score:0}), now), true);
 });
 
 test('an in-progress fixture takes priority over a future fixture', () => {
