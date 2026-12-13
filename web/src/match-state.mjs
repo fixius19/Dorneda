@@ -29,8 +29,8 @@ export function nextFixture(games, now = Date.now()) {
 
 function fixtureDay(match) {
   const value = match.source_date || '';
-  if (/^\\d{2}-\\d{2}-\\d{4}$/.test(value)) return value.split('-').reverse().join('-');
-  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return value;
+  if (/^\d{2}-\d{2}-\d{4}$/.test(value)) return value.split('-').reverse().join('-');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   return match.kickoff ? new Date(match.kickoff).toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' }) : '';
 }
 
