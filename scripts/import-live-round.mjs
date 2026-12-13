@@ -1,0 +1,61 @@
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {officialKickoff} from './official-kickoff.mjs';
+import {teamLookup} from './league-team-lookup.mjs';
+
+const url=process.env.SUPABASE_URL;
+const key=process.env.SUPABASE_SECRET_KEY;
+if(url!=='https://vychztxbjsuimpoctlxi.supabase.co'||!key?.startsWith('sb_secret_')) throw Error('Invalid Supabase target or credentials');
+
+const data=JSON.parse(await readFile('tools/futgal/competicion.json','utf8'));
+const round=Number(data.jornadasObjetivoRapido?.[0]);
+const jornada=data.jornadas.find(j=>Number(j.numero)===round);
+if(!Number.isInteger(round)||!jornada||jornada.partidos.length!==8) throw Error('Invalid live round snapshot');
+
+const norm=s=>s.trim().normalize('NFC').toUpperCase();
+const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,24);
+const ids=teamLookup(data.equipos,norm,hash);
+if(ids.size!==16) throw Error('Invalid team mapping');
+
+const fixtures=jornada.partidos.map(p=>{
+ const home=ids.get(norm(p.local)),away=ids.get(norm(p.visitante));
+ if(!home||!away||home===away) throw Error('Unknown or invalid team in round');
+ const pair=home+':'+away;
+ return {id:'2026-2027-liga-'+hash(pair),p,home,away};
+});
+if(new Set(fixtures.map(x=>x.id)).size!==8) throw Error('Duplicate fixture IDs');
+const own=fixtures.filter(x=>x.home==='3990553'||x.away==='3990553');
+if(own.length!==1) throw Error('The active round must contain exactly one Dorneda fixture');
+
+const headers={apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'};
+const query=await fetch(url+'/rest/v1/matches?select=id,status,home_score,away_score&id=in.('+fixtures.map(x=>x.id).join(',')+')',{headers,signal:AbortSignal.timeout(20000)});
+if(!query.ok) throw Error('Could not read current round: HTTP '+query.status);
+const current=await query.json();
+if(current.length!==8) throw Error('The database does not contain all eight matches of this round');
+const currentById=new Map(current.map(x=>[x.id,x]));
+
+const results=await Promise.all(fixtures.map(async ({id,p})=>{
+ const old=currentById.get(id);
+ const payload={
+  source_date:p.fecha??null,
+  source_time:p.hora??null,
+  kickoff:officialKickoff(p.fecha,p.hora)??undefined,
+  venue:p.campo??undefined
+ };
+ if(p.resultado&&Number.isInteger(p.resultado.local)&&Number.isInteger(p.resultado.visitante)){
+  payload.home_score=p.resultado.local;
+  payload.away_score=p.resultado.visitante;
+ }
+ if(p.estado==='FINALIZADO') payload.status='FINALIZADO';
+ else if(old.status==='FINALIZADO') payload.status='FINALIZADO';
+ if(p.acta?.url) payload.report_url=p.acta.url;
+ Object.keys(payload).forEach(k=>payload[k]===undefined&&delete payload[k]);
+ const res=await fetch(url+'/rest/v1/matches?id=eq.'+encodeURIComponent(id),{
+  method:'PATCH',headers:{...headers,Prefer:'return=representation'},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)
+ });
+ if(!res.ok) throw Error('Failed to update '+id+': HTTP '+res.status);
+ const rows=await res.json();
+ if(rows.length!==1) throw Error('Update was not confirmed for '+id);
+ return rows[0];
+}));
+console.log(JSON.stringify({round,updated:results.length,dornedaMatch:own[0].id,finished:results.filter(x=>x.status==='FINALIZADO').length}));
