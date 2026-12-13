@@ -9,6 +9,7 @@ export default function SyncControl({db,onRefresh}){
  const mounted=useRef(false);
  const dispatching=useRef(false);
  const pending=useRef(false);
+ const previous=useRef(null);
  const refresh=useRef(onRefresh);
  refresh.current=onRefresh;
 
@@ -18,7 +19,12 @@ export default function SyncControl({db,onRefresh}){
   try{
    const r=await db.functions.invoke('futgal-sync',{body:{action:'status',...(request_id?{request_id}:{scope:'quick'})}});
    if(r.error||!r.data)throw Error('status');
-   if(mounted.current&&!request_id){A(!!r.data.active);L(r.data.lastSuccess||null);K(true);}
+   if(mounted.current&&!request_id){
+    const latest=r.data.lastSuccess||null;
+    A(!!r.data.active);L(latest);K(true);
+    if(previous.current&&latest&&previous.current!==latest)refresh.current?.();
+    previous.current=latest;
+   }
    return r.data;
   }catch{
    if(mounted.current&&!request_id){K(false);M('No se pudo consultar el estado de GitHub Actions.');}
