@@ -414,9 +414,10 @@ function actualizarCheckpoint(path, numero, extra) {
 
   const requestedRound = Number(process.env.FUTGAL_TARGET_ROUND);
   const targetOnly = process.env.FUTGAL_TARGET_DORNEDA_ONLY === 'true';
-  const jornadaObjetivo = targetOnly && Number.isInteger(requestedRound) && requestedRound >= 1 && requestedRound <= 30
-    ? requestedRound
-    : seleccionarJornadaSemana(comp);
+  if (targetOnly && (!Number.isInteger(requestedRound) || requestedRound < 1 || requestedRound > 30)) {
+    throw new Error('Falta una jornada válida para la actualización exclusiva del Dorneda.');
+  }
+  const jornadaObjetivo = targetOnly ? requestedRound : seleccionarJornadaSemana(comp);
 
   console.log('==========================================');
   console.log(' FUTGAL SÚPER RÁPIDA');
@@ -426,7 +427,7 @@ function actualizarCheckpoint(path, numero, extra) {
 
   const browser = await chromium.launch(
     EN_CI
-      ? { channel: 'chrome', headless: true }
+      ? { headless: true }
       : { channel: 'chrome', headless: false }
   );
 
