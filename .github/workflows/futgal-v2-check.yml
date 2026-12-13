@@ -27,5 +27,11 @@ jobs:
           node --test tools/futgal/player-stats.test.js
           node --test scripts/official-kickoff.test.mjs
           node --check scripts/import-snapshot.mjs
+          node --check scripts/import-live-round.mjs
+          node --check scripts/claim-dorneda-live-slot.mjs
+          node --test scripts/dorneda-live-window.test.mjs web/src/match-state.test.mjs
           node scripts/import-snapshot.mjs
           node --check tools/futgal/sync-player-stats.js
+          node --check tools/futgal/actualizar-futgal-rapido.js
+          npm ci --prefix web --no-audit --no-fund
+          npm run build --prefix web
