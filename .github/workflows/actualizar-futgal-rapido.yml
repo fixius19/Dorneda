@@ -1,86 +1,53 @@
-name: Actualizar FUTGAL rápido
-run-name: ${{ github.event_name == 'schedule' && 'FUTGAL súper rápida · automática' || format('FUTGAL súper rápida · {0}', inputs.request_id || 'manual') }}
+name: Actualizar jornada FUTGAL (rápido)
+run-name: Actualización jornada Dorneda · ${{ inputs.request_id }}
 
 on:
   workflow_dispatch:
+    inputs:
+      request_id:
+        description: Identificador de la solicitud desde la app
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: futgal-official-data
+  group: dorneda-manual-round-refresh
   cancel-in-progress: false
 
 jobs:
   actualizar:
-    if: ${{ false }}
-    runs-on: ubuntu-latest
+    if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2'
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
-    env:
-      CI: "true"
-      TZ: Europe/Madrid
-      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
-
     steps:
-      - name: Descargar repositorio
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: main
-
-      - name: Preparar Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+          ref: dorneda-v2
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
-          node-version: "22"
-
-      - name: Restaurar dependencias FUTGAL
-        id: cache-futgal
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: tools/futgal/node_modules
-          key: ${{ runner.os }}-node22-futgal-${{ hashFiles('tools/futgal/package.json') }}
-
-      - name: Instalar dependencias
-        if: steps.cache-futgal.outputs.cache-hit != 'true'
+          node-version: '22'
+      - name: Instalar extractor FUTGAL
         working-directory: tools/futgal
-        run: npm install --no-audit --no-fund
-
-      # AppDorneda integridad actas v1
-      - name: Sincronizar con último JSON oficial validado
         run: |
-          node tools/futgal/asegurar-integridad.js base
-          cp competicion.json tools/futgal/competicion.json
-
-      - name: Actualizar SOLO jornada de esta semana
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Extraer únicamente la jornada de esta semana
         working-directory: tools/futgal
+        env:
+          CI: 'true'
+          TZ: Europe/Madrid
         run: node actualizar-futgal-rapido.js
-
-      - name: Actualizar clasificación oficial FUTGAL
-        working-directory: tools/futgal
-        run: node actualizar-clasificacion-oficial.js
-
-      - name: Preparar competicion.json público
-        run: cp tools/futgal/competicion.json ./competicion.json
-
-      - name: Bloquear regresión de actas
-        run: node tools/futgal/asegurar-integridad.js comprobar
-
-      - name: Validar salida rápida
-        run: node tools/futgal/verificar-salida-github.js
-
-      - name: Publicar
+      - name: Actualizar únicamente los ocho partidos de esa jornada
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node scripts/import-live-round.mjs
+      - name: Resumen
+        if: always()
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add competicion.json             tools/futgal/competicion.json tools/futgal/clasificacion-oficial.json             tools/futgal/checkpoint-calendario.json tools/futgal/checkpoint-calendario-parcial.json
-          if git diff --cached --quiet; then
-            echo "No hay cambios que publicar."
-          else
-            git commit -m "Actualizar FUTGAL súper rápido"
-            if ! git push; then
-              echo "La rama main cambio durante la ejecucion; reintentando."
-              git fetch origin main
-              git rebase origin/main
-              node tools/futgal/asegurar-integridad.js comprobar origin/main
-              git push
-            fi
-          fi
+          echo "Solicitud: ${{ inputs.request_id }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Alcance: ocho partidos de la jornada; sin actas, goleadores ni estadísticas." >> "$GITHUB_STEP_SUMMARY"
+          echo "Resultado: ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
