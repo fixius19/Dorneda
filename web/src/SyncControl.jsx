@@ -30,8 +30,9 @@ export default function SyncControl({db,onRefresh}){
   mounted.current=true;
   status();
   const timer=setInterval(()=>{if(!document.hidden)status()},30000);
-  document.addEventListener('visibilitychange',status);
-  return()=>{mounted.current=false;clearInterval(timer);document.removeEventListener('visibilitychange',status)};
+  const onVisibility=()=>{if(!document.hidden)status()};
+  document.addEventListener('visibilitychange',onVisibility);
+  return()=>{mounted.current=false;clearInterval(timer);document.removeEventListener('visibilitychange',onVisibility)};
  },[db]);
 
  async function run(){
