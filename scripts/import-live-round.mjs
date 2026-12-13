@@ -30,7 +30,7 @@ const targetId=process.env.FUTGAL_TARGET_MATCH_ID||'';
 const fixtures=targetId?allFixtures.filter(x=>x.id===targetId):allFixtures;
 if(targetId&&(fixtures.length!==1||!own.some(x=>x.id===targetId))) throw Error('Requested target is not the Dorneda fixture in this round');
 
-const headers={apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'};
+const headers={apikey:key,'Content-Type':'application/json'};
 const query=await fetch(url+'/rest/v1/matches?select=id,status,home_score,away_score&id=in.('+fixtures.map(x=>x.id).join(',')+')',{headers,signal:AbortSignal.timeout(20000)});
 if(!query.ok) throw Error('Could not read current round: HTTP '+query.status);
 const current=await query.json();
