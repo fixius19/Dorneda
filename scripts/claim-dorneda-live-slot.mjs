@@ -13,7 +13,7 @@ const params=new URLSearchParams({
  order:'kickoff.desc',
  limit:'5'
 });
-const headers={apikey:key,Authorization:'Bearer '+key};
+const headers={apikey:key};
 const res=await fetch(url+'/rest/v1/matches?'+params,{headers,signal:AbortSignal.timeout(15000)});
 if(!res.ok) throw Error('Could not inspect Dorneda fixtures: HTTP '+res.status);
 const matches=await res.json();
