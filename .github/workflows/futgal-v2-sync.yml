@@ -67,7 +67,7 @@ jobs:
       - name: Validate snapshot
         if: steps.freshness.outputs.proceed != 'false'
         run: |
-          node --test scripts/official-kickoff.test.mjs scripts/league-team-lookup.test.mjs
+          node --test scripts/official-kickoff.test.mjs scripts/league-team-lookup.test.mjs scripts/schedule-freshness.test.mjs
           node scripts/import-snapshot.mjs
       - name: Install extractor dependencies
         if: steps.freshness.outputs.proceed != 'false' && (((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') || inputs.live_read_only)
