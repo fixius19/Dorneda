@@ -4,13 +4,23 @@ on:
   schedule:
     - cron: '5 8 * * 1'
       timezone: Europe/Madrid
+    - cron: '35 8 * * 1'
+      timezone: Europe/Madrid
     - cron: '5 14,20 * * 1'
+      timezone: Europe/Madrid
+    - cron: '35 14,20 * * 1'
       timezone: Europe/Madrid
     - cron: '5 9 * * 2-5'
       timezone: Europe/Madrid
+    - cron: '35 9 * * 2-5'
+      timezone: Europe/Madrid
     - cron: '5 12-22/2 * * 6'
       timezone: Europe/Madrid
+    - cron: '35 12-22/2 * * 6'
+      timezone: Europe/Madrid
     - cron: '5 10-22/2 * * 0'
+      timezone: Europe/Madrid
+    - cron: '35 10-22/2 * * 0'
       timezone: Europe/Madrid
   workflow_dispatch:
     inputs:
@@ -33,6 +43,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   sync:
+    outputs:
+      proceed: ${{ steps.freshness.outputs.proceed || 'true' }}
     if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -45,18 +57,26 @@ jobs:
           node-version: '22'
       - name: Record start
         run: echo "SYNC_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+      - name: Check recent successful synchronization
+        id: freshness
+        if: github.event_name == 'schedule'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node scripts/schedule-freshness.mjs
       - name: Validate snapshot
+        if: steps.freshness.outputs.proceed != 'false'
         run: |
-          node --test scripts/official-kickoff.test.mjs scripts/league-team-lookup.test.mjs
+          node --test scripts/official-kickoff.test.mjs scripts/league-team-lookup.test.mjs scripts/schedule-freshness.test.mjs
           node scripts/import-snapshot.mjs
       - name: Install extractor dependencies
-        if: ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') || inputs.live_read_only
+        if: steps.freshness.outputs.proceed != 'false' && (((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') || inputs.live_read_only)
         working-directory: tools/futgal
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npx playwright install --with-deps chromium
       - name: Restore private checkpoint
-        if: ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') || inputs.live_read_only
+        if: steps.freshness.outputs.proceed != 'false' && (((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') || inputs.live_read_only)
         working-directory: tools/futgal
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -65,10 +85,10 @@ jobs:
         run: node private-checkpoint.mjs restore
       - name: Extract current official reports
         id: extract
-        if: ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') || inputs.live_read_only
+        if: steps.freshness.outputs.proceed != 'false' && (((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') || inputs.live_read_only)
         working-directory: tools/futgal
         env:
-          FUTGAL_FULL_REPORT_REFRESH: ${{ (github.event_name == 'schedule' && github.event.schedule == '5 8 * * 1') || inputs.full_reports || false }}
+          FUTGAL_FULL_REPORT_REFRESH: ${{ (github.event_name == 'schedule' && (github.event.schedule == '5 8 * * 1' || github.event.schedule == '35 8 * * 1')) || inputs.full_reports || false }}
         run: |
           export FUTGAL_REFRESH_STARTED_MS="$(date +%s%3N)"
           for attempt in 1 2 3; do
@@ -90,7 +110,7 @@ jobs:
           FUTGAL_RECOVERY_ENABLED: 'true'
         run: node private-checkpoint.mjs save-recovery
       - name: Extract current official standings
-        if: ${{ !cancelled() && (((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') || inputs.live_read_only) && steps.extract.outcome != 'skipped' && steps.extract.outcome != '' }}
+        if: ${{ !cancelled() && steps.freshness.outputs.proceed != 'false' && (((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') || inputs.live_read_only) && steps.extract.outcome != 'skipped' && steps.extract.outcome != '' }}
         working-directory: tools/futgal
         run: |
           for attempt in 1 2 3; do
@@ -100,26 +120,26 @@ jobs:
           done
           exit 1
       - name: Stage validated league snapshot
-        if: ((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') || inputs.live_read_only
+        if: steps.freshness.outputs.proceed != 'false' && (((github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true') || inputs.live_read_only)
         run: |
           cp tools/futgal/competicion.json competicion.json
           cp tools/futgal/clasificacion-oficial.json clasificacion-oficial.json
           node scripts/import-snapshot.mjs
       - name: Save private checkpoint
-        if: success() && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && steps.extract.outcome == 'success'
+        if: steps.freshness.outputs.proceed != 'false' && success() && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && steps.extract.outcome == 'success'
         working-directory: tools/futgal
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: node private-checkpoint.mjs save
       - name: Import validated snapshot
-        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: steps.freshness.outputs.proceed != 'false' && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: node scripts/import-snapshot.mjs --apply
       - name: Refresh verified player statistics
-        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: steps.freshness.outputs.proceed != 'false' && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
@@ -127,10 +147,10 @@ jobs:
           node tools/futgal/sync-player-stats.js --auto --apply
           node tools/futgal/sync-player-stats.js --auto --apply
       - name: Reject unapproved writes
-        if: (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED != 'true'
+        if: steps.freshness.outputs.proceed != 'false' && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED != 'true'
         run: exit 1
       - name: Save aggregate league metrics
-        if: success() && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
+        if: steps.freshness.outputs.proceed != 'false' && success() && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
@@ -144,7 +164,7 @@ jobs:
           echo "Job status: ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
   notify:
     needs: sync
-    if: needs.sync.result == 'success' && github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2' && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && vars.PUSH_MATCH_READY == 'true'
+    if: needs.sync.result == 'success' && needs.sync.outputs.proceed == 'true' && github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2' && (github.event_name == 'schedule' || inputs.apply) && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && vars.PUSH_MATCH_READY == 'true'
     uses: ./.github/workflows/push-match-events.yml
     with:
       scope: official
