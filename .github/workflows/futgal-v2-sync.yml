@@ -14,6 +14,11 @@ on:
       timezone: Europe/Madrid
     - cron: '35 9 * * 2-5'
       timezone: Europe/Madrid
+    # Catch-up slots: run only when no successful sync was recorded in the previous 90 minutes.
+    - cron: '5 10,16,22 * * 1'
+      timezone: Europe/Madrid
+    - cron: '5 11 * * 2-5'
+      timezone: Europe/Madrid
     - cron: '5 12-22/2 * * 6'
       timezone: Europe/Madrid
     - cron: '35 12-22/2 * * 6'
