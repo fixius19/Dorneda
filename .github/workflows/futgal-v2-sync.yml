@@ -21,7 +21,7 @@ on:
       timezone: Europe/Madrid
     # Frequent recovery poller: GitHub may delay/drop scheduled events under load.
     # The freshness guard below makes these checks safe and prevents duplicate imports.
-    - cron: '7,22,37,52 11-22 * * 1-5'
+    - cron: '7,22,37,52 9-22 * * 1-5'
       timezone: Europe/Madrid
     - cron: '5 12-22/2 * * 6'
       timezone: Europe/Madrid
@@ -56,7 +56,7 @@ jobs:
       proceed: ${{ steps.freshness.outputs.proceed || 'true' }}
     if: github.repository == 'fixius19/Dorneda' && github.ref == 'refs/heads/dorneda-v2'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -72,7 +72,7 @@ jobs:
           github.event_name == 'schedule' &&
           (github.event.schedule == '5 10,16,22 * * 1' ||
            github.event.schedule == '5 11 * * 2-5' ||
-           github.event.schedule == '7,22,37,52 11-22 * * 1-5')
+           github.event.schedule == '7,22,37,52 9-22 * * 1-5')
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
@@ -114,7 +114,7 @@ jobs:
           echo '::error::Official report extraction failed after three attempts'
           exit 1
       - name: Preserve partial report progress
-        if: failure() && steps.extract.outcome == 'failure' && vars.FUTGAL_RECOVERY_ENABLED != 'false' && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.apply)
+        if: always() && steps.extract.outcome != 'success' && steps.extract.outcome != 'skipped' && vars.FUTGAL_RECOVERY_ENABLED != 'false' && vars.DORNEDA_V2_WRITES_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.apply)
         continue-on-error: true
         working-directory: tools/futgal
         env:
